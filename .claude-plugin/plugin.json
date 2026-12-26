@@ -1,12 +1,12 @@
 {
-  "name": "switchboard",
+  "name": "kitchen",
   "version": "0.1.0",
   "description": "Your coding agents share project memory and skills, ask each other for reviews, and stay inside the plans you already pay for.",
   "author": {
-    "name": "switchboard contributors"
+    "name": "kitchen contributors"
   },
-  "homepage": "https://github.com/bhnsadhu/switchboard",
-  "repository": "https://github.com/bhnsadhu/switchboard",
+  "homepage": "https://github.com/bhnsadhu/kitchen",
+  "repository": "https://github.com/bhnsadhu/kitchen",
   "license": "MIT",
   "keywords": [
     "multi-agent",
@@ -17,7 +17,7 @@
     "usage"
   ],
   "mcpServers": {
-    "switchboard": {
+    "kitchen": {
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/src/cli.js",

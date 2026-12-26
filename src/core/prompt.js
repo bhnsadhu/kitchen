@@ -30,9 +30,9 @@ export function composePrompt({ task, step, index, total, agentLabel, contextTex
       ? 'You may edit files in this repository.'
       : 'This step is read-only: do not modify files.';
   const lines = [
-    `# Switchboard relay: step ${index + 1} of ${total} (${step.role})`,
+    `# Kitchen relay: step ${index + 1} of ${total} (${step.role})`,
     '',
-    `You are ${agentLabel}, one of several AI coding agents sharing this task through switchboard: ${crew.join(' → ')}.`,
+    `You are ${agentLabel}, one of several AI coding agents sharing this task through kitchen: ${crew.join(' → ')}.`,
     'Other agents worked before you or will work after you. Shared context from the project and the previous agent is below.',
     '',
     '## Task',

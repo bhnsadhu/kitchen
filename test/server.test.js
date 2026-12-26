@@ -9,7 +9,7 @@ import { openProject, openHome } from '../src/node/store.js';
 import { createUiServer } from '../src/node/server.js';
 import { demoCrew } from '../src/core/mock-adapter.js';
 
-const TOKEN = 'test-token-for-switchboard';
+const TOKEN = 'test-token-for-kitchen';
 /** @type {string} */
 let dir;
 /** @type {ReturnType<typeof createUiServer>} */
@@ -18,7 +18,7 @@ let ui;
 let port;
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'switchboard-server-'));
+  dir = await mkdtemp(join(tmpdir(), 'kitchen-server-'));
   const projectDir = join(dir, 'project');
   const uiDir = join(dir, 'ui');
   await mkdir(projectDir, { recursive: true });
@@ -28,7 +28,7 @@ before(async () => {
   await openProject(projectDir).init();
   const home = join(dir, 'home');
   await openHome(home).saveConnections(demoCrew({ delayMs: 120 }));
-  const app = openApp({ cwd: projectDir, env: { ...process.env, SWITCHBOARD_HOME: home } });
+  const app = openApp({ cwd: projectDir, env: { ...process.env, KITCHEN_HOME: home } });
   ui = createUiServer(app, { token: TOKEN, uiDir });
   port = await ui.listen(0);
 });
@@ -120,7 +120,7 @@ test('the terminal link trades the token for a strict, http-only cookie', async 
   const r = await call('GET', `/?t=${TOKEN}`, { auth: false });
   assert.equal(r.status, 303);
   const cookie = String(r.headers['set-cookie']);
-  assert.match(cookie, new RegExp(`^switchboard_session_${port}=`), 'one cookie per dashboard port');
+  assert.match(cookie, new RegExp(`^kitchen_session_${port}=`), 'one cookie per dashboard port');
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
   const viaCookie = await call('GET', '/api/status', { auth: false, headers: { cookie: cookie.split(';')[0] } });

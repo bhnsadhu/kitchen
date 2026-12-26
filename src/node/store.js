@@ -16,28 +16,28 @@ import { UserError } from './errors.js';
 /** @typedef {import('../core/relay.js').StepSpec} StepSpec */
 
 /**
- * Where switchboard keeps things:
- *   <project>/.switchboard/   memory, skills, pipelines (commit these), runs (ignored)
- *   ~/.switchboard/           connections and the usage ledger (yours, never committed)
+ * Where kitchen keeps things:
+ *   <project>/.kitchen/   memory, skills, pipelines (commit these), runs (ignored)
+ *   ~/.kitchen/           connections and the usage ledger (yours, never committed)
  * No credentials live in either place.
  */
 
-export const PROJECT_DIR = '.switchboard';
+export const PROJECT_DIR = '.kitchen';
 
 /** @param {NodeJS.ProcessEnv} env */
-export function switchboardHome(env = process.env) {
-  return env.SWITCHBOARD_HOME ? resolve(env.SWITCHBOARD_HOME) : join(homedir(), '.switchboard');
+export function kitchenHome(env = process.env) {
+  return env.KITCHEN_HOME ? resolve(env.KITCHEN_HOME) : join(homedir(), '.kitchen');
 }
 
 /**
- * Nearest folder at or above `start` that has a .switchboard directory. Your own
- * settings folder (~/.switchboard) doesn't count, or every folder in your home
+ * Nearest folder at or above `start` that has a .kitchen directory. Your own
+ * settings folder (~/.kitchen) doesn't count, or every folder in your home
  * would look like a project once you connect an agent.
  * @param {string} start
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function findProjectRoot(start, env = process.env) {
-  const home = real(switchboardHome(env));
+  const home = real(kitchenHome(env));
   let dir = resolve(start);
   for (;;) {
     const candidate = join(dir, PROJECT_DIR);
@@ -61,13 +61,13 @@ function real(path) {
 }
 
 /**
- * Refuse to make a project where switchboard keeps your own settings.
+ * Refuse to make a project where kitchen keeps your own settings.
  * @param {string} root
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function assertProjectFolder(root, env = process.env) {
-  if (real(join(resolve(root), PROJECT_DIR)) === real(switchboardHome(env))) {
-    throw new UserError(`${resolve(root)} holds switchboard's own settings (${switchboardHome(env)}), so it can't be a project too. Run \`switchboard init\` inside a project folder.`);
+  if (real(join(resolve(root), PROJECT_DIR)) === real(kitchenHome(env))) {
+    throw new UserError(`${resolve(root)} holds kitchen's own settings (${kitchenHome(env)}), so it can't be a project too. Run \`kitchen init\` inside a project folder.`);
   }
 }
 
@@ -110,7 +110,7 @@ export function slugify(text) {
   return slug || 'note';
 }
 
-const GITIGNORE = '# switchboard: run logs and local state stay on your machine\nruns/\nlocal/\n';
+const GITIGNORE = '# kitchen: run logs and local state stay on your machine\nruns/\nlocal/\n';
 
 /** @param {string} root project folder */
 export function openProject(root) {
@@ -322,7 +322,7 @@ export function openHome(home) {
 
     /**
      * Note that this process is running agents, until the returned release()
-     * is called. Agents that switchboard starts can see switchboard's MCP tools; this
+     * is called. Agents that kitchen starts can see kitchen's MCP tools; this
      * registry is how those tools know not to start more agents (no loops).
      * @param {{ kind: string, task?: string }} info
      * @returns {Promise<() => Promise<void>>}

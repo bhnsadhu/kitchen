@@ -1,5 +1,5 @@
 name: Idea
-description: Something switchboard could do better
+description: Something kitchen could do better
 labels: [idea]
 body:
   - type: textarea

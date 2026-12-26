@@ -15,7 +15,7 @@ import { makeUsage } from '../core/usage.js';
  */
 
 /**
- * Environment variables that make a CLI bill pay-as-you-go. Switchboard removes
+ * Environment variables that make a CLI bill pay-as-you-go. Kitchen removes
  * them unless this connection is a paid one the user explicitly allowed.
  * @param {Connection} c
  * @param {string[]} paidVars
@@ -30,9 +30,9 @@ export function varsToRemove(c, paidVars) {
  * @param {NodeJS.ProcessEnv} base
  */
 export function childEnvFor(c, paidVars, base) {
-  // SWITCHBOARD_AGENT marks processes switchboard started, so switchboard's own MCP
+  // KITCHEN_AGENT marks processes kitchen started, so kitchen's own MCP
   // tools inside them won't start more agents.
-  return scrubEnv({ ...base, NO_COLOR: '1', SWITCHBOARD_AGENT: '1' }, varsToRemove(c, paidVars));
+  return scrubEnv({ ...base, NO_COLOR: '1', KITCHEN_AGENT: '1' }, varsToRemove(c, paidVars));
 }
 
 /**
@@ -68,7 +68,7 @@ export function firstVersion(text) {
 export function notInstalled(binaryList, install) {
   return availability({
     installed: false,
-    problems: [`${binaryList} not found on PATH. Install it yourself (${install}); switchboard never installs agents.`],
+    problems: [`${binaryList} not found on PATH. Install it yourself (${install}); kitchen never installs agents.`],
   });
 }
 

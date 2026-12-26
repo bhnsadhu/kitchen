@@ -3,9 +3,9 @@ node_modules/
 dist/
 coverage/
 
-# switchboard's own local state when dogfooding in this repo
-.switchboard/runs/
-.switchboard/local/
+# kitchen's own local state when dogfooding in this repo
+.kitchen/runs/
+.kitchen/local/
 
 # secrets: never commit
 .env

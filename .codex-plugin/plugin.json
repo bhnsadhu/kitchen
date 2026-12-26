@@ -1,5 +1,5 @@
 {
-  "name": "switchboard",
+  "name": "kitchen",
   "version": "0.1.0",
   "description": "Your coding agents share project memory and skills, ask each other for reviews, and stay inside the plans you already pay for.",
   "keywords": [
@@ -12,11 +12,11 @@
   ],
   "skills": "./skills",
   "mcpServers": {
-    "switchboard": {
+    "kitchen": {
       "command": "npx",
       "args": [
         "-y",
-        "github:bhnsadhu/switchboard",
+        "github:bhnsadhu/kitchen",
         "mcp"
       ],
       "startup_timeout_sec": 60,
@@ -24,12 +24,12 @@
     }
   },
   "interface": {
-    "displayName": "switchboard",
+    "displayName": "kitchen",
     "shortDescription": "Shared memory, shared skills and second opinions across your coding agents",
-    "websiteURL": "https://github.com/bhnsadhu/switchboard",
+    "websiteURL": "https://github.com/bhnsadhu/kitchen",
     "defaultPrompt": [
       "Ask another agent to review my changes",
-      "What does switchboard know about this project?",
+      "What does kitchen know about this project?",
       "How much usage do my agents have left?"
     ]
   }

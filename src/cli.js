@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, basename, dirname } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { openApp, requireProject, checkAll, chooseSteps, startRun, UserError, agentRows, detectInstalled, statusSnapshot, connectAgent, disconnectAgent, listRuns, stepsEdit } from './node/app.js';
-import { openProject, openHome, switchboardHome, assertProjectFolder } from './node/store.js';
+import { openProject, openHome, kitchenHome, assertProjectFolder } from './node/store.js';
 import { syncContextFiles, syncSkillFolders, TARGETS } from './node/sync.js';
 import { palette, supportsColor, MARK, pad, truncate, indent } from './node/term.js';
 import { PAID_ENV as CLAUDE_PAID } from './adapters/claude-code.js';
@@ -70,29 +70,29 @@ const OPTIONS = /** @type {const} */ ({
 const out = (/** @type {string} */ s = '') => process.stdout.write(`${s}\n`);
 let c = palette(supportsColor());
 
-const HELP = () => `${MARK} ${c.bold('switchboard')}  one board for your AI coding agents
+const HELP = () => `${MARK} ${c.bold('kitchen')}  one board for your AI coding agents
 
-  ${c.bold('switchboard')}                      what's on the board right now
-  ${c.bold('switchboard demo')}                 watch three mock agents hand off a task (no accounts, $0)
-  ${c.bold('switchboard init')}                 set up switchboard in this project
-  ${c.bold('switchboard connect')} <agent>      bring an agent you're signed into: claude, codex, gemini, cursor
-  ${c.bold('switchboard run')} "<task>"         plan → build → review, passed between your agents
-  ${c.bold('switchboard report')} [run]         who did what, what it used, what it cost
-  ${c.bold('switchboard usage')}                usage and limits per agent
-  ${c.bold('switchboard memory add')} <title>   share a note with every agent
-  ${c.bold('switchboard skills add')} <name>    share a skill with every agent
-  ${c.bold('switchboard sync')}                 give agents opened directly the shared memory and skills
-  ${c.bold('switchboard suggest')}              more agents you could connect, free tiers first
-  ${c.bold('switchboard doctor')}               check your setup
-  ${c.bold('switchboard ui')}                   open the local dashboard
-  ${c.bold('switchboard mcp')}                  switchboard's tools inside Claude Code, Codex and other MCP clients
+  ${c.bold('kitchen')}                      what's on the board right now
+  ${c.bold('kitchen demo')}                 watch three mock agents hand off a task (no accounts, $0)
+  ${c.bold('kitchen init')}                 set up kitchen in this project
+  ${c.bold('kitchen connect')} <agent>      bring an agent you're signed into: claude, codex, gemini, cursor
+  ${c.bold('kitchen run')} "<task>"         plan → build → review, passed between your agents
+  ${c.bold('kitchen report')} [run]         who did what, what it used, what it cost
+  ${c.bold('kitchen usage')}                usage and limits per agent
+  ${c.bold('kitchen memory add')} <title>   share a note with every agent
+  ${c.bold('kitchen skills add')} <name>    share a skill with every agent
+  ${c.bold('kitchen sync')}                 give agents opened directly the shared memory and skills
+  ${c.bold('kitchen suggest')}              more agents you could connect, free tiers first
+  ${c.bold('kitchen doctor')}               check your setup
+  ${c.bold('kitchen ui')}                   open the local dashboard
+  ${c.bold('kitchen mcp')}                  kitchen's tools inside Claude Code, Codex and other MCP clients
 
   ${c.dim('Add --json to any command for machine-readable output.')}
-  ${c.dim('Switchboard never stores credentials and never spends money unless you allow it.')}
+  ${c.dim('Kitchen never stores credentials and never spends money unless you allow it.')}
 `;
 
 const COMMAND_HELP = {
-  connect: `switchboard connect <agent> [options]
+  connect: `kitchen connect <agent> [options]
 
   agent: claude | codex | gemini | cursor | mock
 
@@ -108,51 +108,51 @@ const COMMAND_HELP = {
   --command <path>        use this binary instead of the one on PATH
   --disable / --enable
 
-Switchboard never signs in for you and never stores credentials. Sign in with the
+Kitchen never signs in for you and never stores credentials. Sign in with the
 agent's own CLI first (for example \`claude auth login\` or \`codex login\`).`,
-  run: `switchboard run "<task>" [options]
+  run: `kitchen run "<task>" [options]
 
-  --steps <list>          e.g. plan:claude,build:codex,review   (default: .switchboard/pipelines/relay.json)
-  --pipeline <name>       use .switchboard/pipelines/<name>.json
+  --steps <list>          e.g. plan:claude,build:codex,review   (default: .kitchen/pipelines/relay.json)
+  --pipeline <name>       use .kitchen/pipelines/<name>.json
   --dry-run               route and build context, but call no agent
   --max-budget-usd <n>    per-step cap for agents that support it (Claude Code)
   --timeout <time>        per step, e.g. 10m (default 20m)
   --yes, -y               don't ask before starting
   --verbose               print each agent's full reply
   --json`,
-  memory: `switchboard memory add <title> [text] [--tags a,b] [--agents id,provider] [--body text]
-switchboard memory list | show <id> | rm <id>
+  memory: `kitchen memory add <title> [text] [--tags a,b] [--agents id,provider] [--body text]
+kitchen memory list | show <id> | rm <id>
 
-Text can come from stdin: echo "We use pnpm" | switchboard memory add "Package manager"
+Text can come from stdin: echo "We use pnpm" | kitchen memory add "Package manager"
 --agents limits who sees it (connection ids or providers like claude-code).
 Anything that looks like a credential is refused.`,
-  skills: `switchboard skills add <name> --description "..." [--body text | --file path]
-switchboard skills import <path to SKILL.md or its folder>
-switchboard skills list | show <name> | rm <name>`,
-  mcp: `switchboard mcp
+  skills: `kitchen skills add <name> --description "..." [--body text | --file path]
+kitchen skills import <path to SKILL.md or its folder>
+kitchen skills list | show <name> | rm <name>`,
+  mcp: `kitchen mcp
 
-Serves switchboard's tools over MCP (stdio) so your agents can use them mid-session:
+Serves kitchen's tools over MCP (stdio) so your agents can use them mid-session:
 read and add shared memory, read skills, check usage, and ask another connected
 agent for a read-only second opinion.
 
 Easiest, as a plugin (adds the tools and a second-opinion skill):
-  Claude Code:   claude plugin marketplace add bhnsadhu/switchboard
-                 claude plugin install switchboard@switchboard
-  Codex:         codex plugin marketplace add bhnsadhu/switchboard
-                 codex plugin add switchboard@switchboard
+  Claude Code:   claude plugin marketplace add bhnsadhu/kitchen
+                 claude plugin install kitchen@kitchen
+  Codex:         codex plugin marketplace add bhnsadhu/kitchen
+                 codex plugin add kitchen@kitchen
 
 By hand:
-  Install once:  npm install -g github:bhnsadhu/switchboard
-  Claude Code:   claude mcp add --scope user switchboard -- switchboard mcp
-  Codex:         codex mcp add switchboard -- switchboard mcp
-                 then add tool_timeout_sec = 900 under [mcp_servers.switchboard] in
+  Install once:  npm install -g github:bhnsadhu/kitchen
+  Claude Code:   claude mcp add --scope user kitchen -- kitchen mcp
+  Codex:         codex mcp add kitchen -- kitchen mcp
+                 then add tool_timeout_sec = 900 under [mcp_servers.kitchen] in
                  ~/.codex/config.toml (Codex stops tool calls after 60s by default)
 
-Asking never runs inside an agent switchboard started, so agents can't loop.`,
-  sync: `switchboard sync [--targets agents,claude,gemini] [--write]
+Asking never runs inside an agent kitchen started, so agents can't loop.`,
+  sync: `kitchen sync [--targets agents,claude,gemini] [--write]
 
 Shows what would change, then --write applies it:
-  AGENTS.md, CLAUDE.md, GEMINI.md   shared memory, inside switchboard's marked block only
+  AGENTS.md, CLAUDE.md, GEMINI.md   shared memory, inside kitchen's marked block only
   .agents/skills, .claude/skills    shared skills, as each agent's own skills
                                     (Codex and Gemini read .agents/skills, Claude Code .claude/skills)
 A skill folder you wrote yourself is never overwritten.`,
@@ -164,7 +164,7 @@ async function main() {
   try {
     parsed = /** @type {any} */ (parseArgs({ args: process.argv.slice(2), options: OPTIONS, allowPositionals: true, strict: true }));
   } catch (err) {
-    throw new UserError(`${/** @type {Error} */ (err).message}\nRun \`switchboard help\` for the list of commands.`);
+    throw new UserError(`${/** @type {Error} */ (err).message}\nRun \`kitchen help\` for the list of commands.`);
   }
   const { values: flags, positionals } = parsed;
   if (flags.json) c = palette(false);
@@ -220,13 +220,13 @@ async function main() {
       return startServer(app, { port: flags.port ? Number(flags.port) : undefined, open: !flags['no-open'] });
     }
     default:
-      throw new UserError(`Unknown command "${command}". Run \`switchboard help\`.`);
+      throw new UserError(`Unknown command "${command}". Run \`kitchen help\`.`);
   }
 }
 
 async function version() {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-  return `switchboard ${pkg.version}`;
+  return `kitchen ${pkg.version}`;
 }
 
 /** @param {unknown} data */
@@ -268,7 +268,7 @@ async function home(app, flags) {
   if (flags.json) return json(snap);
   const { connections: rows, detected: found, memory: memoryCount, skills: skillCount, lastRun: last } = snap;
 
-  out(`${MARK} ${c.bold('switchboard')}  ${c.dim(app.root ?? 'no switchboard in this folder yet')}`);
+  out(`${MARK} ${c.bold('kitchen')}  ${c.dim(app.root ?? 'no kitchen in this folder yet')}`);
   out();
   out(c.bold('  On the board'));
   if (rows.length === 0) out(c.dim('    Nobody here yet.'));
@@ -278,7 +278,7 @@ async function home(app, flags) {
     const status = r.ready ? c.green('ready') : c.yellow(truncate(r.reasons[0] ?? 'not ready', 70));
     out(`    ${dot} ${pad(c.bold(r.connection.id), 16)} ${pad(`${providerName(r.connection)} · ${billingLabel(r.connection.billing)}${plan}`, 38)} ${status}`);
   }
-  for (const f of found) out(`    ${c.dim('+')} ${pad(f.binary, 16)} ${c.dim(`found on your PATH → switchboard connect ${f.alias}`)}`);
+  for (const f of found) out(`    ${c.dim('+')} ${pad(f.binary, 16)} ${c.dim(`found on your PATH → kitchen connect ${f.alias}`)}`);
   out();
   if (app.project) {
     out(c.bold('  Shared'));
@@ -302,11 +302,11 @@ async function home(app, flags) {
  * @param {number} memories
  */
 function nextHint(app, connected, found, memories) {
-  if (!app.project) return `${c.bold('switchboard init')} here, or ${c.bold('switchboard demo')} to watch mock agents work`;
+  if (!app.project) return `${c.bold('kitchen init')} here, or ${c.bold('kitchen demo')} to watch mock agents work`;
   if (connected === 0 && found > 0) return `connect an agent you already have (listed above with +)`;
-  if (connected === 0) return `install an agent CLI you like, or try ${c.bold('switchboard demo')} first`;
-  if (memories === 0) return `${c.bold('switchboard memory add "Stack" "what every agent should know"')}`;
-  return `${c.bold('switchboard run "describe a task"')}`;
+  if (connected === 0) return `install an agent CLI you like, or try ${c.bold('kitchen demo')} first`;
+  if (memories === 0) return `${c.bold('kitchen memory add "Stack" "what every agent should know"')}`;
+  return `${c.bold('kitchen run "describe a task"')}`;
 }
 
 // ── init ──────────────────────────────────────────────────────────────────────
@@ -320,7 +320,7 @@ async function init(app, flags) {
   if (!(await project.loadPipeline('relay'))) await project.savePipeline('relay', DEFAULT_RELAY);
   const found = await detectInstalled({ ...app, root }, await app.home.loadConnections());
   if (flags.json) return json({ root, created, detected: found });
-  out(`${MARK} ${created ? 'Set up switchboard in' : 'Switchboard already here:'} ${c.bold(join(root, '.switchboard'))}`);
+  out(`${MARK} ${created ? 'Set up kitchen in' : 'Kitchen already here:'} ${c.bold(join(root, '.kitchen'))}`);
   out();
   out(c.dim('  memory/      notes every agent gets (commit these)'));
   out(c.dim('  skills/      SKILL.md files every agent can use'));
@@ -329,9 +329,9 @@ async function init(app, flags) {
   out();
   if (found.length) {
     out('  Found on your PATH:');
-    for (const f of found) out(`    ${c.bold(`switchboard connect ${f.alias}`)}`);
+    for (const f of found) out(`    ${c.bold(`kitchen connect ${f.alias}`)}`);
   } else {
-    out(`  Next: ${c.bold('switchboard connect claude')} (or codex, gemini, cursor) after signing in with that agent's own CLI.`);
+    out(`  Next: ${c.bold('kitchen connect claude')} (or codex, gemini, cursor) after signing in with that agent's own CLI.`);
   }
 }
 
@@ -341,7 +341,7 @@ async function init(app, flags) {
 async function agents(app, flags) {
   const rows = await agentRows(app);
   if (flags.json) return json(rows);
-  if (rows.length === 0) return void out(`No agents on the board yet. ${c.bold('switchboard connect claude')} or ${c.bold('switchboard suggest')}.`);
+  if (rows.length === 0) return void out(`No agents on the board yet. ${c.bold('kitchen connect claude')} or ${c.bold('kitchen suggest')}.`);
   for (const r of rows) {
     const x = r.connection;
     out(`${r.ready ? c.green('●') : c.dim('○')} ${c.bold(x.id)}  ${providerName(x)}  ${c.dim(r.availability.version ?? '')}`);
@@ -375,12 +375,12 @@ async function connect(app, args, flags) {
   const e = { eligible: result.ready, reasons: result.reasons };
   if (flags.json) return json({ connection: conn, availability: a, ready: e.eligible, reasons: e.reasons });
 
-  out(`${e.eligible ? c.green('✓') : c.yellow('○')} ${c.bold(conn.label)} ${isNew ? 'joined the switchboard' : 'updated'} as ${c.bold(conn.id)}`);
+  out(`${e.eligible ? c.green('✓') : c.yellow('○')} ${c.bold(conn.label)} ${isNew ? 'joined the kitchen' : 'updated'} as ${c.bold(conn.id)}`);
   out(`  billing: ${billingLabel(conn.billing)}${a.detectedBilling !== 'unknown' ? c.dim(' (reported by the CLI)') : conn.billingConfirmed ? c.dim(' (confirmed by you)') : ''}`);
   for (const n of a.notes) out(c.dim(`  · ${n}`));
   if (e.eligible) {
     out();
-    out(`  Next: ${c.bold(`switchboard run "a small task" --steps plan:${conn.id}`)}`);
+    out(`  Next: ${c.bold(`kitchen run "a small task" --steps plan:${conn.id}`)}`);
     return;
   }
   out();
@@ -388,16 +388,16 @@ async function connect(app, args, flags) {
   for (const r of e.reasons) out(`  · ${r}`);
   if (a.installed === false && facts) out(`  Install: ${c.bold(facts.install)}`);
   if (a.signedIn === 'no' && facts) out(`  Sign in: ${c.bold(facts.signIn)}`);
-  if (conn.billing === 'unknown') out(`  Tell switchboard how it bills: ${c.bold(`switchboard connect ${conn.id} --billing free|subscription --confirm-billing`)}`);
+  if (conn.billing === 'unknown') out(`  Tell kitchen how it bills: ${c.bold(`kitchen connect ${conn.id} --billing free|subscription --confirm-billing`)}`);
 }
 
 /** @param {App} app @param {string[]} args @param {Flags} flags */
 async function disconnect(app, args, flags) {
   const id = args[0];
-  if (!id) throw new UserError('Usage: switchboard disconnect <id>');
+  if (!id) throw new UserError('Usage: kitchen disconnect <id>');
   await disconnectAgent(app, id);
   if (flags.json) return json({ removed: id });
-  out(`${c.dim('○')} ${id} left the switchboard. Its usage history stays in the ledger. Your agent's own login is untouched.`);
+  out(`${c.dim('○')} ${id} left the kitchen. Its usage history stays in the ledger. Your agent's own login is untouched.`);
 }
 
 // ── run ───────────────────────────────────────────────────────────────────────
@@ -477,7 +477,7 @@ async function run(app, args, flags) {
   requireProject(app);
   let task = args.join(' ').trim();
   if (!task && !process.stdin.isTTY) task = (await readStdin()).trim();
-  if (!task) throw new UserError(`Usage: switchboard run "<task>"\n\n${COMMAND_HELP.run}`);
+  if (!task) throw new UserError(`Usage: kitchen run "<task>"\n\n${COMMAND_HELP.run}`);
   const connections = await app.home.loadConnections();
   const steps = await chooseSteps(app, { pipeline: flags.pipeline, steps: flags.steps }, connections);
   const labels = new Map(connections.map((x) => [x.id, x.id]));
@@ -519,7 +519,7 @@ async function run(app, args, flags) {
     if (result.status === 'blocked') process.exitCode = 3;
     else if (result.status === 'failed' || result.status === 'cancelled') process.exitCode = 1;
   } finally {
-    // An error mid-step must not leave the "working…" ticker keeping switchboard alive.
+    // An error mid-step must not leave the "working…" ticker keeping kitchen alive.
     printer?.stop();
     process.removeListener('SIGINT', onSigint);
   }
@@ -539,7 +539,7 @@ function renderRunSummary(r) {
     if (unknownCount) lines.push(c.dim(`  ${unknownCount} value(s) weren't reported by an agent, so totals marked ≥ are lower bounds.`));
   }
   if (r.status === 'planned') lines.push(c.dim('  Dry runs are not saved. Add --json to keep the plan.'));
-  else lines.push(c.dim(`  Details: switchboard report ${r.id}`));
+  else lines.push(c.dim(`  Details: kitchen report ${r.id}`));
   return lines.join('\n');
 }
 
@@ -565,22 +565,22 @@ async function readStdin() {
 /** @param {string[]} args @param {Flags} flags */
 async function demo(args, flags) {
   const task = args.join(' ').trim() || 'Add a dark mode toggle to the settings page';
-  const tmp = await mkdtemp(join(tmpdir(), 'switchboard-demo-'));
+  const tmp = await mkdtemp(join(tmpdir(), 'kitchen-demo-'));
   try {
     const projectDir = join(tmp, 'project');
     await mkdir(projectDir, { recursive: true });
-    const env = { ...process.env, SWITCHBOARD_HOME: join(tmp, 'home') };
+    const env = { ...process.env, KITCHEN_HOME: join(tmp, 'home') };
     const project = openProject(projectDir);
     await project.init();
     await project.saveMemory({ title: 'Project stack', body: 'A small web app: plain HTML, CSS and JavaScript. Tests run with `npm test`.', tags: ['build'] });
     await project.saveMemory({ title: 'House style', body: 'Small functions, clear names, no new dependencies.', tags: [] });
     await project.saveSkill({ name: 'test-first', description: 'Write the failing test before the fix', body: '1. Reproduce the bug in a test.\n2. Fix it.\n3. Keep the test.' });
     const crew = demoCrew({ delayMs: flags.fast || flags.json ? 0 : 900 });
-    await openHome(env.SWITCHBOARD_HOME).saveConnections(crew);
+    await openHome(env.KITCHEN_HOME).saveConnections(crew);
     const app = openApp({ cwd: projectDir, env });
 
     if (!flags.json) {
-      out(`${MARK} ${c.bold('switchboard demo')}  ${c.dim('three mock agents · no accounts · $0')}`);
+      out(`${MARK} ${c.bold('kitchen demo')}  ${c.dim('three mock agents · no accounts · $0')}`);
       out();
       out(`  ${c.dim('task')}     ${task}`);
       out(`  ${c.dim('memory')}   Project stack, House style`);
@@ -595,9 +595,9 @@ async function demo(args, flags) {
     out(renderRunSummary(result).replace(/\n.*Details:.*$/, ''));
     out();
     out(c.dim('  Alpha reports tokens and cost, Bravo only tokens, Charlie nothing at all,'));
-    out(c.dim('  just like real CLIs. Switchboard shows what it knows and says "unknown" for the rest.'));
+    out(c.dim('  just like real CLIs. Kitchen shows what it knows and says "unknown" for the rest.'));
     out();
-    out(`  Your turn: ${c.bold('switchboard init')} in a project, then ${c.bold('switchboard connect claude')}.`);
+    out(`  Your turn: ${c.bold('kitchen init')} in a project, then ${c.bold('kitchen connect claude')}.`);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -609,7 +609,7 @@ async function demo(args, flags) {
 async function report(app, args, flags) {
   const { project } = requireProject(app);
   const r = await project.loadRun(args[0] ?? 'last');
-  if (!r) throw new UserError(args[0] ? `No run "${args[0]}".` : 'No runs yet. Try `switchboard run "a small task"`.');
+  if (!r) throw new UserError(args[0] ? `No run "${args[0]}".` : 'No runs yet. Try `kitchen run "a small task"`.');
   if (flags.json) return json(r);
   out(renderRun(r));
   if (flags.handoffs || flags.output) {
@@ -647,7 +647,7 @@ async function usage(app, flags) {
   out(renderUsage(summary, hours));
   out();
   out(c.dim('  Counts come from what each agent reports. "unknown" means the agent did not say;'));
-  out(c.dim('  switchboard never fills gaps with guesses. Plan limits live with each provider.'));
+  out(c.dim('  kitchen never fills gaps with guesses. Plan limits live with each provider.'));
 }
 
 // ── memory / skills ───────────────────────────────────────────────────────────
@@ -659,7 +659,7 @@ async function memory(app, args, flags) {
   if (!sub || sub === 'list') {
     const entries = await project.loadMemory();
     if (flags.json) return json(entries);
-    if (entries.length === 0) return void out(`No shared memory yet. ${c.bold('switchboard memory add "Stack" "Node 24, pnpm, vitest"')}`);
+    if (entries.length === 0) return void out(`No shared memory yet. ${c.bold('kitchen memory add "Stack" "Node 24, pnpm, vitest"')}`);
     for (const m of entries) {
       const scope = m.agents.length ? c.yellow(` only ${m.agents.join(', ')}`) : '';
       out(`${c.bold(m.id)}  ${m.title}${m.tags.length ? c.dim(`  #${m.tags.join(' #')}`) : ''}${scope}`);
@@ -672,10 +672,10 @@ async function memory(app, args, flags) {
     if (!title) throw new UserError(COMMAND_HELP.memory);
     let body = flags.body ?? bodyParts.join(' ');
     if ((!body || body === '-') && !process.stdin.isTTY) body = await readStdin();
-    if (!body.trim()) throw new UserError('Memory needs some text: switchboard memory add "<title>" "<text>"');
+    if (!body.trim()) throw new UserError('Memory needs some text: kitchen memory add "<title>" "<text>"');
     const entry = await project.saveMemory({ title, body, tags: list(flags.tags), agents: list(flags.agents) });
     if (flags.json) return json(entry);
-    out(`${c.green('✓')} Shared ${c.bold(entry.title)} ${c.dim(`(.switchboard/memory/${entry.id}.md)`)}${entry.agents.length ? c.dim(` with ${entry.agents.join(', ')} only`) : c.dim(' with every agent')}`);
+    out(`${c.green('✓')} Shared ${c.bold(entry.title)} ${c.dim(`(.kitchen/memory/${entry.id}.md)`)}${entry.agents.length ? c.dim(` with ${entry.agents.join(', ')} only`) : c.dim(' with every agent')}`);
     return;
   }
   if (sub === 'show') {
@@ -687,7 +687,7 @@ async function memory(app, args, flags) {
     return;
   }
   if (sub === 'rm' || sub === 'remove') {
-    if (!rest[0]) throw new UserError('Usage: switchboard memory rm <id>');
+    if (!rest[0]) throw new UserError('Usage: kitchen memory rm <id>');
     const ok = await project.deleteMemory(rest[0]);
     if (!ok) throw new UserError(`No memory "${rest[0]}".`);
     if (flags.json) return json({ removed: rest[0] });
@@ -704,7 +704,7 @@ async function skills(app, args, flags) {
   if (!sub || sub === 'list') {
     const all = await project.loadSkills();
     if (flags.json) return json(all);
-    if (all.length === 0) return void out(`No shared skills yet. ${c.bold('switchboard skills import .claude/skills/<name>')} or ${c.bold('switchboard skills add <name> --description "..."')}`);
+    if (all.length === 0) return void out(`No shared skills yet. ${c.bold('kitchen skills import .claude/skills/<name>')} or ${c.bold('kitchen skills add <name> --description "..."')}`);
     for (const s of all) out(`${c.bold(s.name)}  ${c.dim(s.description)}`);
     return;
   }
@@ -718,7 +718,7 @@ async function skills(app, args, flags) {
       : flags.body ?? rest.slice(1).join(' ');
     const saved = await project.saveSkill({ name, description: flags.description, body });
     if (flags.json) return json({ name: saved });
-    out(`${c.green('✓')} Shared skill ${c.bold(saved)} ${c.dim(`(.switchboard/skills/${saved}/SKILL.md)`)}`);
+    out(`${c.green('✓')} Shared skill ${c.bold(saved)} ${c.dim(`(.kitchen/skills/${saved}/SKILL.md)`)}`);
     return;
   }
   if (sub === 'import') {
@@ -750,7 +750,7 @@ async function skills(app, args, flags) {
     return;
   }
   if (sub === 'rm' || sub === 'remove') {
-    if (!rest[0]) throw new UserError('Usage: switchboard skills rm <name>');
+    if (!rest[0]) throw new UserError('Usage: kitchen skills rm <name>');
     if (!(await project.deleteSkill(rest[0]))) throw new UserError(`No skill "${rest[0]}".`);
     if (flags.json) return json({ removed: rest[0] });
     out(`${c.dim('○')} Removed ${rest[0]}`);
@@ -784,7 +784,7 @@ async function sync(app, flags) {
     out(`  ${pad(label, 16)} ${state}`);
   }
   const pending = results.some((r) => r.changed) || skillResults.some((r) => ['create', 'update', 'remove'].includes(r.action));
-  if (!write && pending) out(c.dim(`\n  Nothing written. Run ${c.bold('switchboard sync --write')} to apply. Only switchboard's marked block and skill folders switchboard wrote change.`));
+  if (!write && pending) out(c.dim(`\n  Nothing written. Run ${c.bold('kitchen sync --write')} to apply. Only kitchen's marked block and skill folders kitchen wrote change.`));
   out(c.dim(`  Targets: ${Object.entries(TARGETS).map(([k, v]) => `${k}=${v.file} + ${v.skills}`).join(', ')}`));
 }
 
@@ -793,8 +793,8 @@ async function suggestCmd(app, flags) {
   const connections = await app.home.loadConnections();
   const list_ = suggest(connections);
   if (flags.json) return json(list_);
-  if (list_.length === 0) return void out('Every agent switchboard knows is already connected.');
-  out(c.dim('Agents you could add. Switchboard never creates accounts: sign up and sign in yourself.\n'));
+  if (list_.length === 0) return void out('Every agent kitchen knows is already connected.');
+  out(c.dim('Agents you could add. Kitchen never creates accounts: sign up and sign in yourself.\n'));
   for (const p of list_) {
     const tag = { yes: c.green('free'), limited: c.green('free (limited)'), changed: c.yellow('free tier changed'), unknown: c.dim('free tier unknown'), no: c.dim('paid plans') }[p.freeTier.status];
     out(`${c.bold(p.name)}  ${c.dim(p.vendor)}  ${tag}`);
@@ -802,8 +802,8 @@ async function suggestCmd(app, flags) {
     if (p.adapter !== 'planned') {
       out(c.dim(`  install: ${p.install}`));
       out(c.dim(`  sign in: ${p.signIn}`));
-      out(c.dim(`  then:    switchboard connect ${p.id === 'claude-code' ? 'claude' : p.id}`));
-    } else out(c.dim('  switchboard adapter: planned'));
+      out(c.dim(`  then:    kitchen connect ${p.id === 'claude-code' ? 'claude' : p.id}`));
+    } else out(c.dim('  kitchen adapter: planned'));
     out(c.dim(`  checked ${p.verifiedOn} · ${p.sources[0]}`));
     out();
   }
@@ -814,14 +814,14 @@ async function doctor(app, flags) {
   /** @type {{ check: string, ok: boolean | null, detail: string }[]} */
   const checks = [];
   const major = Number(process.versions.node.split('.')[0]);
-  checks.push({ check: 'Node.js', ok: major >= 22, detail: `v${process.versions.node}${major >= 22 ? '' : ' (switchboard needs 22 or newer)'}` });
-  checks.push({ check: 'Project', ok: app.root ? true : null, detail: app.root ?? 'no .switchboard here (switchboard init)' });
-  checks.push({ check: 'Switchboard home', ok: true, detail: `${switchboardHome(app.env)} (connections + usage ledger, no credentials)` });
+  checks.push({ check: 'Node.js', ok: major >= 22, detail: `v${process.versions.node}${major >= 22 ? '' : ' (kitchen needs 22 or newer)'}` });
+  checks.push({ check: 'Project', ok: app.root ? true : null, detail: app.root ?? 'no .kitchen here (kitchen init)' });
+  checks.push({ check: 'Kitchen home', ok: true, detail: `${kitchenHome(app.env)} (connections + usage ledger, no credentials)` });
   const paidSet = [...new Set([...CLAUDE_PAID, ...CODEX_PAID, ...GEMINI_PAID, ...CURSOR_PAID])].filter((k) => app.env[k]);
   checks.push({
     check: 'Paid-route variables',
     ok: paidSet.length === 0 ? true : null,
-    detail: paidSet.length === 0 ? 'none set' : `${paidSet.join(', ')} set: switchboard removes them from agents unless a connection is pay-as-you-go with --allow-paid`,
+    detail: paidSet.length === 0 ? 'none set' : `${paidSet.join(', ')} set: kitchen removes them from agents unless a connection is pay-as-you-go with --allow-paid`,
   });
   const connections = await app.home.loadConnections();
   const avail = await checkAll(app, connections);
@@ -846,6 +846,6 @@ main().catch((err) => {
     process.exitCode = 2;
     return;
   }
-  process.stderr.write(`${c.red('switchboard hit an unexpected error:')} ${err?.stack ?? err}\n`);
+  process.stderr.write(`${c.red('kitchen hit an unexpected error:')} ${err?.stack ?? err}\n`);
   process.exitCode = 1;
 });

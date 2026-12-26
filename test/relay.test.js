@@ -221,5 +221,5 @@ test('an edit step gets the commit it started from, for the handoff diff', async
   assert.equal(run.status, 'completed');
   // Only the build step edits, so only it is snapshotted and enriched.
   assert.deepEqual(bases, ['base-1']);
-  assert.match(run.steps[1].handoff?.summary ?? '', /What changed \(checked by switchboard\)[\s\S]*changed files here/);
+  assert.match(run.steps[1].handoff?.summary ?? '', /What changed \(checked by kitchen\)[\s\S]*changed files here/);
 });
