@@ -8,9 +8,11 @@ import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { classify, countStates, gist, sortCards } from '../core/board.js';
+import { heat, lastDays } from '../core/heat.js';
 import { redact } from '../core/redact.js';
 import { claudeMessages, claudeSessions } from './sessions/claude-code.js';
 import { codexMessages, codexSessions } from './sessions/codex.js';
+import { claudeWork, codexWork } from './sessions/work.js';
 import { openProject, PROJECT_DIR, slugify, writeAtomic } from './store.js';
 import { UserError } from './errors.js';
 
@@ -22,6 +24,8 @@ const DAY = 24 * 3_600_000;
 const LOOK_BACK_MS = 30 * DAY;
 const DONE_FOR_MS = 14 * DAY;
 const GIT_TTL_MS = 20_000;
+/** Claude Code clears its logs after 30 days, so there's no looking further back. */
+const HEAT_DAYS = 30;
 const RELAY_MARK = '# Kitchen relay:';
 /** What an order's agent is busy with, by role. @type {Record<string, string>} */
 const DOING = { plan: 'Planning', build: 'Building', review: 'Reviewing', fix: 'Fixing', ask: 'Answering' };
@@ -88,6 +92,8 @@ export function createBoard(app, o = {}) {
     });
   /** @type {Map<string, any>} */
   const cache = new Map();
+  /** @type {Parameters<typeof claudeWork>[0]['cache']} */
+  const watched = new Map();
   /** @type {Map<string, { at: number, value: ReturnType<typeof gitState> }>} */
   const git = new Map();
   /** @type {Map<string, FoundSession>} */
@@ -264,6 +270,15 @@ export function createBoard(app, o = {}) {
 
   return {
     snapshot,
+
+    /** When agents cook: today, this week and the last 30 days. */
+    async heat() {
+      const now = Date.now();
+      const days = lastDays(now, HEAT_DAYS);
+      const o = { env: app.env, since: days[0].from, cache: watched, skip: (/** @type {string} */ dir) => Boolean(dir) && isTemp(real(dir)) };
+      const works = (await Promise.all([claudeWork(o), codexWork(o)])).flat();
+      return { now, day: heat(works, days.slice(-1)), week: heat(works, days.slice(-7)), month: heat(works, days) };
+    },
 
     /** Only folders the board already knows can get work. @param {string} path */
     hasProject: (path) => projectPaths.has(path),

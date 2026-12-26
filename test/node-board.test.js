@@ -110,3 +110,20 @@ test('orders leave a repo untouched unless it already uses Kitchen', async (t) =
   await mkdir(join(repo, '.kitchen'));
   assert.equal(projectStore(home, repo).base, join(repo, '.kitchen'));
 });
+
+test('the heat dial counts real chats, but not ones in temp folders', async (t) => {
+  const { dir, board, repo } = await setup(t, () => []);
+  const now = Date.now();
+  const log = async (/** @type {string} */ id, /** @type {string} */ cwd, /** @type {number} */ from) => {
+    await mkdir(join(dir, '.claude/projects/p'), { recursive: true });
+    const row = (/** @type {string} */ type, /** @type {number} */ at, /** @type {any} */ message) => JSON.stringify({ type, cwd, timestamp: new Date(at).toISOString(), message });
+    await writeFile(join(dir, '.claude/projects/p', `${id}.jsonl`), `${row('user', from, { content: 'Fix it' })}\n${row('assistant', from + 5 * 60_000, { content: [], stop_reason: 'end_turn' })}\n`);
+  };
+  await log('real', repo, now - 20 * 60_000);
+  await log('test', '/tmp/x', now - 20 * 60_000);
+  await log('older', repo, now - 3 * 86_400_000);
+  const { week, month } = await board.heat();
+  assert.deepEqual([week.total, week.chats], [10 * 60_000, 2]);
+  assert.deepEqual(Object.keys(month.minutes), ['claude-code']);
+  assert.ok(month.shift);
+});

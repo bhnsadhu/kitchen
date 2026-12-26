@@ -304,3 +304,41 @@ test('a dry run says it was not saved instead of pointing at an older run', asyn
     await s.cleanup();
   }
 });
+
+test('heat says what kitchen you run, from your own logs', async () => {
+  const s = await sandbox();
+  try {
+    assert.match((await s.run(['heat'])).stdout, /Nothing cooked in 30 days/);
+    // Yesterday from 1:00 to 1:09. The sandbox lives in a temp folder, so the chat says it ran elsewhere.
+    const at = new Date();
+    const one = new Date(at.getFullYear(), at.getMonth(), at.getDate() - 1, 1).getTime();
+    const row = (type, ms, message) => `${JSON.stringify({ type, cwd: '/work/app', timestamp: new Date(ms).toISOString(), message })}\n`;
+    await mkdir(join(s.dir, '.claude/projects/p'), { recursive: true });
+    await writeFile(join(s.dir, '.claude/projects/p/a.jsonl'), row('user', one, { content: 'Fix it' }) + row('assistant', one + 9 * 60_000, { content: [], stop_reason: 'end_turn' }));
+    const text = await s.run(['heat', '--window', '7d']);
+    assert.equal(text.code, 0);
+    assert.match(text.stdout, /Your agents work the Night shift/);
+    assert.match(text.stdout, /9m +cooked in 7 days/);
+    assert.equal(JSON.parse((await s.run(['heat', '--json'])).stdout).total, 9 * 60_000);
+    assert.match((await s.run(['heat', '--window', '1d'])).stdout, /Nothing cooked today/);
+    const bad = await s.run(['heat', '--window', '5d']);
+    assert.deepEqual([bad.code, /Use 1d, 7d or 30d/.test(bad.stderr)], [2, true]);
+  } finally {
+    await s.cleanup();
+  }
+});
+
+test('a bare kitchen prints text when nobody is at the keyboard, and refuses a bad port', async () => {
+  const s = await sandbox();
+  try {
+    const bare = await s.run([]);
+    assert.equal(bare.code, 0);
+    assert.match(bare.stdout, /Connected agents/);
+    for (const port of ['0', '70000', 'abc', '80.5']) {
+      const bad = await s.run(['ui', '--port', port, '--no-open']);
+      assert.deepEqual([bad.code, /Use a number from 1 to 65535/.test(bad.stderr)], [2, true], port);
+    }
+  } finally {
+    await s.cleanup();
+  }
+});

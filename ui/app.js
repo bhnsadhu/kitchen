@@ -2,11 +2,13 @@
 import { h, agent, ago, api, gitNote, reasonWord, stateWord } from './kit.js';
 import { mountStove } from './looks/stove.js';
 import { mountBoard } from './looks/board.js';
+import { mountHeat } from './looks/heat.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const LOOKS = /** @type {Record<string, { name: string, mount: (root: HTMLElement, actions: any) => { update: (d: any) => void, destroy: () => void } }>} */ ({
   stove: { name: 'Stove', mount: mountStove },
   list: { name: 'List', mount: mountBoard },
+  heat: { name: 'Heat', mount: mountHeat },
 });
 const CREWS = [
   { id: 'relay', name: 'Plan, build, review', steps: 'plan,build,review' },
@@ -31,7 +33,7 @@ let openId = null;
 function showLook() {
   view?.destroy();
   document.body.dataset.look = look;
-  view = LOOKS[look].mount($('view'), { open: showCard, list: () => pick('list') });
+  view = LOOKS[look].mount($('view'), { open: showCard, list: () => pick('list'), toast });
   if (data) view.update(data);
 }
 /** @param {string} id */

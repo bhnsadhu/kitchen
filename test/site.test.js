@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, rm, readdir } from 'node:fs/promises';
+import { access, readFile, mkdtemp, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSite } from '../scripts/build-site.mjs';
@@ -52,4 +52,28 @@ test('vercel.json sends security headers and builds without dependencies', async
   assert.equal(cfg.buildCommand, 'node scripts/build-site.mjs');
   const all = cfg.headers.find((/** @type {any} */ h) => h.source === '/(.*)').headers.map((/** @type {any} */ h) => h.key);
   for (const k of ['Content-Security-Policy', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy']) assert.ok(all.includes(k), k);
+});
+
+test('every file the page asks for is in the build', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'kitchen-site-'));
+  try {
+    await buildSite(out);
+    const html = await readFile(join(out, 'index.html'), 'utf8');
+    const css = await readFile(join(out, 'style.css'), 'utf8');
+    const wanted = new Set([...html.matchAll(/(?:href|src)="(\/[^"#]+)"/g)].map((m) => m[1]));
+    for (const m of css.matchAll(/url\('(\/[^']+)'\)/g)) wanted.add(m[1]);
+    for (const m of html.matchAll(/https:\/\/kitchen\.bhanusadhu\.com(\/[\w./-]+)"/g)) wanted.add(m[1]);
+    // Scripts bring in more scripts.
+    for (const path of wanted) {
+      if (!path.endsWith('.js')) continue;
+      const src = await readFile(join(out, path), 'utf8');
+      for (const m of src.matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+'([^']+)'/gm)) wanted.add(new URL(m[1], `http://x${path}`).pathname);
+    }
+    assert.ok(wanted.has('/stove.js') && wanted.has('/core/heat.js') && wanted.has('/og.jpg') && wanted.size > 12, [...wanted].join(' '));
+    for (const path of wanted) await assert.doesNotReject(access(join(out, path)), path);
+    // Links inside the page lead somewhere.
+    for (const m of html.matchAll(/href="#([\w-]+)"/g)) assert.match(html, new RegExp(`id="${m[1]}"`), m[1]);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
 });

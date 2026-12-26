@@ -533,30 +533,137 @@ main,
   text-wrap: pretty;
 }
 
-/* Last screen */
-.end {
+/* Last screen: which kitchen do you run */
+.heat {
+  --r: calc(min(47vw, 88svh) / 3.48);
   overflow: clip;
 }
-.end .words {
+.heat .pin {
   display: grid;
-  justify-items: center;
-  gap: 24px;
-  text-align: center;
-  padding-top: 20svh;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(24px, 3vw, 56px);
 }
-.end h2 {
-  font-size: clamp(44px, 7vw, 112px);
+.heat .command {
+  justify-self: start;
+  margin-top: 6px;
 }
-.end .command {
-  margin-top: 8px;
+.heat .at-burner {
+  position: relative;
 }
-.end .spot {
+.heat .at-burner .spot {
+  width: calc(var(--r) * 3.48);
+  aspect-ratio: 1;
+}
+.kinds {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+  max-width: 430px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kinds legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 15px;
+  color: var(--soft);
+}
+.kinds label {
+  cursor: pointer;
+}
+.kinds input {
+  position: absolute;
+  opacity: 0;
+}
+.kinds span {
+  display: block;
+  padding: 9px 17px 10px;
+  border-radius: 99px;
+  font-size: 15px;
+  line-height: 1.3;
+  background: var(--panel);
+  color: var(--soft);
+  transition: color 0.18s, background 0.18s;
+}
+.kinds span:hover {
+  color: #fff;
+}
+.kinds input:checked + span {
+  background: var(--panel-up);
+  color: #fff;
+}
+.kinds input:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.dial {
   position: absolute;
   left: 50%;
-  bottom: 0;
-  width: min(96vw, 1500px);
-  aspect-ratio: 1;
-  transform: translate(-50%, 80%);
+  top: 50%;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+.dial > * {
+  position: absolute;
+  white-space: nowrap;
+}
+.dial-count,
+.dial-name {
+  transition: opacity 0.2s, transform 0.5s var(--ease);
+}
+.dial-count {
+  font-size: calc(var(--r) * 0.31);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.dial-name {
+  opacity: 0;
+  transform: translateY(10px);
+  color: var(--soft);
+  font-size: max(12px, calc(var(--r) * 0.09));
+  line-height: 1.3;
+}
+.dial-name strong {
+  display: block;
+  margin: 0.2em 0 0.24em;
+  font-size: calc(var(--r) * 0.325);
+  font-weight: 600;
+  line-height: 0.93;
+  letter-spacing: -0.045em;
+  color: #fff;
+}
+/* The longest word needs room between the hours. */
+.dial[data-shift='breakfast'] strong {
+  font-size: calc(var(--r) * 0.25);
+  line-height: 0.96;
+}
+.is-named .dial-count {
+  opacity: 0;
+}
+.is-named .dial-name {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.4s 0.18s, transform 0.6s 0.18s var(--ease);
+}
+.dial-hour {
+  color: var(--soft);
+  font-size: max(11px, calc(var(--r) * 0.075));
+  line-height: 1;
+  transform: translateY(calc(var(--r) * -0.79));
+}
+.dial-hour:nth-of-type(2) {
+  transform: translateX(calc(var(--r) * 0.9 - 1.65em));
+}
+.dial-hour:nth-of-type(3) {
+  transform: translateY(calc(var(--r) * 0.79));
+}
+.dial-hour:nth-of-type(4) {
+  transform: translateX(calc(var(--r) * -0.9 + 1.65em));
 }
 .foot {
   display: flex;
@@ -738,8 +845,27 @@ main,
   .questions h2 {
     position: static;
   }
-  .end .spot {
-    width: 150vw;
+  .heat {
+    --r: calc(min(94vw, 47svh) / 3.48);
+  }
+  .heat .pin {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 0;
+    padding-block: 40px 28px;
+  }
+  .heat .say {
+    gap: 14px;
+  }
+  .heat .at-burner {
+    order: -1;
+  }
+  .kinds {
+    margin-top: 4px;
+  }
+  .kinds span {
+    padding: 7px 13px 8px;
+    font-size: 14px;
   }
 }
 
@@ -791,12 +917,39 @@ main,
   .button {
     height: 42px;
   }
-  .end h2 {
-    font-size: 52px;
+  .command {
+    padding-left: 18px;
+    gap: 10px;
   }
-  .end .words {
-    padding-top: 9svh;
-    gap: 14px;
+  .command code {
+    font-size: 14px;
+  }
+  .command button {
+    min-width: 72px;
+    padding: 0 14px;
+  }
+  .heat {
+    --r: calc(min(45vw, 92svh) / 3.48);
+  }
+  .heat .say {
+    gap: 12px;
+  }
+  .heat .lead {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .heat .command {
+    margin-top: 2px;
+  }
+  .kinds {
+    margin-top: 2px;
+  }
+  .kinds legend {
+    display: none;
+  }
+  .kinds span {
+    padding: 6px 12px 7px;
+    font-size: 14px;
   }
 }
 
@@ -812,22 +965,26 @@ html:not(.lit) :is(.all, .you, .back, .order) .pin {
   min-height: 0;
   padding-block: 12svh;
 }
-html:not(.lit) :is(.hero, .you, .order, .end) .spot {
+html:not(.lit) :is(.hero, .you, .order, .heat) .spot {
   border: 4px solid currentColor;
   border-radius: 50%;
   box-shadow: 0 0 90px -8px currentColor, inset 0 0 90px -20px currentColor;
   opacity: 0;
   animation: stand-in 0.6s 1.4s forwards;
 }
-html:not(.lit) :is(.hero, .end) .spot {
+html:not(.lit) .hero .spot {
   color: #3f8cff;
 }
-html:not(.lit) .order .spot {
+html:not(.lit) :is(.order, .heat) .spot {
   color: #ff7a33;
 }
 html:not(.lit) :is(.you, .order) .spot {
   margin: 24px;
   aspect-ratio: 1;
+}
+html:not(.lit) .heat .at-burner .spot {
+  width: calc(var(--r) * 2.2);
+  margin: 40px;
 }
 @keyframes stand-in {
   to {

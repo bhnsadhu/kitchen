@@ -2,7 +2,7 @@
   "name": "kitchen",
   "version": "0.1.0",
   "private": true,
-  "description": "A local hub where your AI coding agents share memory and skills, hand work to each other, and spend your credits honestly.",
+  "description": "See every coding agent on your computer in one place, and which one needs you.",
   "license": "MIT",
   "type": "module",
   "bin": {

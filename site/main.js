@@ -2,9 +2,10 @@
 // The website: one stove, one camera. Each chapter of the page has a "spot"
 // that says where on screen its burner belongs, and scrolling flies between
 // them. The flames, the states and the hand-off are Kitchen's own code.
-import { createStove, distanceFor, FIRES, Flame, FOV } from '/stove.js';
+import { createStove, distanceFor, FIRES, Flame, FOV, Ring } from '/stove.js';
 import { reasonWord } from '/kit.js';
 import { classify, countStates } from '/core/board.js';
+import { flamesOf, quarter, SHIFTS, shiftOf, SLOTS, span, spell, together } from '/core/heat.js';
 import { DEFAULT_RELAY, runRelay } from '/core/relay.js';
 import { createMockAdapter } from '/core/mock-adapter.js';
 
@@ -208,13 +209,88 @@ $('ask').addEventListener('submit', (/** @type {SubmitEvent} */ e) => {
   else $('task').focus();
 });
 
+// ── five kitchens ─────────────────────────────────────────────────────────────
+
+/**
+ * A made-up month: humps through the day, roughened so no two half hours match.
+ * @param {number[][]} humps  hour, width in hours, minutes at the top for Claude Code and for Codex
+ * @param {number} n
+ */
+function month(humps, n) {
+  /** @type {Record<string, number[]>} */
+  const minutes = { 'claude-code': [], codex: [] };
+  for (let i = 0; i < SLOTS; i++)
+    Object.values(minutes).forEach((row, k) => {
+      const m = humps.reduce((sum, [hour, wide, ...top]) => {
+        const off = Math.abs(i / 2 - hour);
+        return sum + top[k] * Math.exp(-(Math.min(off, 24 - off) ** 2) / (2 * wide * wide));
+      }, 0);
+      const rough = Math.abs(Math.sin(i * 12.9898 + k * 78.233 + n * 37.7) * 43758.5453) % 1;
+      row.push(m * (0.55 + rough * 0.9) < 6 ? 0 : m * (0.55 + rough * 0.9));
+    });
+  const sum = together(minutes);
+  const id = /** @type {import('../src/core/heat.js').Shift} */ (shiftOf(sum));
+  return { id, shift: SHIFTS[id], sum, heights: flamesOf(minutes) };
+}
+const KITCHENS = [
+  [[7.5, 1.6, 120, 60], [14, 2.2, 25, 40]],
+  [[12.5, 1.7, 70, 130], [17, 2, 40, 12]],
+  [[19, 1.7, 140, 80], [10.5, 1.8, 26, 34]],
+  [[1.5, 1.9, 120, 150], [15.5, 2, 45, 60]],
+  [[3, 3.4, 110, 90], [9, 3, 120, 100], [15, 3, 105, 135], [21, 3, 130, 110]],
+].map(month);
+const NIGHT = 3;
+/** Seconds each one stays before the next. */
+const STAY = 6.4;
+const ring = new Ring();
+const dial = $('dial');
+const [dialCount, dialName, ...dialHours] = /** @type {HTMLElement[]} */ ([...dial.children]);
+dialHours.forEach((el, i) => (el.textContent = quarter((i * SLOTS) / 4)));
+let shown = -1;
+let picked = false;
+
+/** @param {number} i */
+function light(i) {
+  shown = i;
+  const { id, shift, sum, heights } = KITCHENS[i];
+  dial.dataset.shift = id;
+  const [agents, name, total] = dialName.children;
+  agents.textContent = `Your agents ${shift.agents}`;
+  name.replaceChildren(...shift.name.split(' ').flatMap((word, n) => (n ? [document.createElement('br'), word] : [word])));
+  total.textContent = `${spell(sum.reduce((a, b) => a + b, 0) * 60_000)} ${span(30)}`;
+  /** @type {HTMLInputElement} */ ($('kinds').querySelectorAll('input')[i]).checked = true;
+  ring.show(heights);
+  // Without the stove there's no fire to wait for.
+  if (!stove) dial.classList.add('is-named');
+}
+KITCHENS.forEach(({ shift }, i) => {
+  const label = document.createElement('label');
+  const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'kind', value: String(i) });
+  input.addEventListener('change', () => {
+    picked = true;
+    light(i);
+    wake();
+  });
+  label.append(input, Object.assign(document.createElement('span'), { textContent: shift.name }));
+  $('kinds').append(label);
+});
+/** Runs while its chapter is on screen. @param {number} dt */
+function turnDial(dt) {
+  if (shown < 0) light(NIGHT);
+  else if (!picked && !still.matches && ring.t > STAY) light((shown + 1) % KITCHENS.length);
+  ring.step(dt);
+  const done = ring.hand >= 1;
+  dial.classList.toggle('is-named', done);
+  if (!done) dialCount.textContent = spell(KITCHENS[shown].sum.reduce((a, m, i) => a + m * Math.min(1, Math.max(0, ring.hand * SLOTS - i)), 0) * 60_000);
+}
+
 // ── the camera ────────────────────────────────────────────────────────────────
 
 const RAD = Math.PI / 180;
 /**
- * @typedef {{ x: number, z: number, unit: number, sx: number, sy: number, pitch: number, yaw: number, power: Record<string, number>, rest: number, low?: number, dial?: number, places?: Record<string, number[]> }} Pose
+ * @typedef {{ x: number, z: number, unit: number, sx: number, sy: number, pitch: number, yaw: number, power: Record<string, number>, rest: number, dial?: number, heat?: number, places?: Record<string, number[]> }} Pose
  *   unit: pixels per stove unit. sx, sy: where on screen the target sits.
- *   power: brightness per burner; rest: brightness of the others; low: turn the flames down to this;
+ *   power: brightness per burner; rest: brightness of the others; heat: brightness of the heat dial;
  *   dial: 1 shows the minutes each agent has been at it, 0 lights the whole dial;
  *   places: burners that stand somewhere else in this chapter.
  */
@@ -225,12 +301,14 @@ const chapters = [...document.querySelectorAll('[data-pose]')].map((el) => ({
   name: /** @type {HTMLElement} */ (el).dataset.pose ?? '',
   pin: el.querySelector('.pin'),
   spot: el.querySelector('[data-spot]'),
-  words: /** @type {HTMLElement[]} */ ([...el.querySelectorAll('.hero-say, .hero-do, .pin > .say, .pin > .words, .chat, .order-now')]),
+  words: /** @type {HTMLElement[]} */ ([...el.querySelectorAll('.hero-say, .hero-do, .pin > .say, .chat, .order-now, .dial')]),
   top: 0,
   height: 0,
   pose: /** @type {any} */ (null),
 }));
 const canvas = $('stove');
+/** The heat dial stands on its own, off to the side. */
+const HEAT = [16, 6];
 let vw = 0;
 let vh = 0;
 let hold = 0;
@@ -264,7 +342,8 @@ function measure() {
       back: () => ({ x: 0, z: w ? at('search')[1] : -6.7, unit: w ? Math.min(s.w / 11.4, vh * 0.15) : Math.min(s.w / 5.6, s.h / 7.4), sx: s.x, sy: s.y, pitch: 44 * RAD, ...(w ? {} : { places: TWO_BY_TWO }), yaw: 0, power: { 'landing-page': 1.15, search: 1.15, docs: 1.15, infra: 1.15 }, rest: 0, dial: 1 }),
       order: () => ({ x: at('order')[0], z: at('order')[1], unit: s.w / 2, sx: s.x, sy: s.y, pitch: 52 * RAD, yaw: (w ? 13 : 0) * RAD, power: { order: 1 }, rest: 0 }),
       dark: () => ({ x: at('order')[0], z: at('order')[1], unit: 150, sx: vw / 2, sy: vh / 2, pitch: 70 * RAD, yaw: 0, power: {}, rest: 0 }),
-      end: () => ({ x: at('mobile-app')[0], z: 0, unit: s.w / 2, sx: s.x, sy: s.y, pitch: 60 * RAD, yaw: 0, power: { 'mobile-app': 1 }, rest: 0, low: 0.62 }),
+      // Straight down, so every hour gets the same say. Flames reach out to 1.74 times the ring.
+      heat: () => ({ x: HEAT[0], z: HEAT[1], unit: s.w / 2 / 1.74, sx: s.x, sy: s.y, pitch: 90 * RAD, yaw: 0, power: {}, rest: 0, heat: 1 }),
     })[c.name]();
   }
 }
@@ -340,7 +419,9 @@ function draw(dt) {
   const { a, b, p } = where();
   const from = chapters[a].pose;
   const to = chapters[b].pose;
-  const k = still.matches ? Math.round(p) : ease(p);
+  // The heat dial comes up with its own words, so the camera is already there.
+  const rises = a !== b && chapters[b].name === 'heat';
+  const k = rises ? 1 : still.matches ? Math.round(p) : ease(p);
 
   // Light each burner the first time it comes into view.
   if (time > 0.25) flame('mobile-app').light();
@@ -356,9 +437,10 @@ function draw(dt) {
 
   // The questions are for reading: the stove is dark before they arrive.
   const glow = still.matches ? k : chapters[b].name === 'dark' ? ramp(0, 0.4, p) : chapters[a].name === 'dark' ? ramp(0.35, 0.95, p) : k;
-  const low = mix(from.low ?? 1, to.low ?? 1, k);
-  const dial = mix(from.dial ?? 0, to.dial ?? 0, k);
-  let light = 0;
+  const told = mix(from.dial ?? 0, to.dial ?? 0, k);
+  const heat = mix(from.heat ?? 0, to.heat ?? 0, glow);
+  if (heat > 0.3) turnDial(dt);
+  let bright = heat;
   const burners = [];
   for (const f of flames.values()) {
     f.step(dt);
@@ -368,21 +450,22 @@ function draw(dt) {
     f.b.z = mix(p0[1], p1[1], k);
     f.b.r = mix(p0[2], p1[2], k);
     f.b.power = mix(from.power[f.name] ?? from.rest, to.power[f.name] ?? to.rest, glow);
-    f.b.clock = mix(1, minutes.get(f.name) ?? 1, dial);
-    light = Math.max(light, f.b.power);
-    if (f.b.power > 0.004) burners.push(low < 1 ? { ...f.b, heat: f.b.heat * low } : f.b);
+    f.b.clock = mix(1, minutes.get(f.name) ?? 1, told);
+    bright = Math.max(bright, f.b.power);
+    if (f.b.power > 0.004) burners.push(f.b);
   }
-  canvas.style.visibility = light > 0.004 ? 'visible' : 'hidden';
+  canvas.style.visibility = bright > 0.004 ? 'visible' : 'hidden';
 
   const unit = Math.exp(mix(Math.log(from.unit), Math.log(to.unit), k));
   const sx = mix(from.sx, to.sx, k);
-  const sy = mix(from.sy - slid(chapters[a], a === chapters.length - 1), to.sy, k);
+  const sy = rises ? to.sy + chapters[b].top - scrollY : mix(from.sy - slid(chapters[a], a === chapters.length - 1), to.sy, k);
   draft.power *= Math.exp(-dt * 2.6);
-  if (light > 0.004) {
+  if (bright > 0.004) {
     stove.render({
       t: time,
       camera: { at: [mix(from.x, to.x, k), 0, mix(from.z, to.z, k)], dist: distanceFor(vh, unit), pitch: mix(from.pitch, to.pitch, k), yaw: mix(from.yaw, to.yaw, k), fov: FOV, shift: [(sx - vw / 2) / (vw / 2), (vh / 2 - sy) / (vh / 2)] },
       burners,
+      dial: heat > 0.004 ? { x: HEAT[0], z: HEAT[1], r: 1, heights: ring.heights, fires: [FIRES['claude-code'], FIRES.codex], power: heat, calm: still.matches ? 1 : 0 } : null,
       draft: [draft.x, draft.z, 0.9, draft.power],
     });
     const g = stove.ground(draft.px, draft.py);
@@ -436,10 +519,19 @@ if (stove) {
     last = performance.now();
     wake();
   });
-  canvas.addEventListener('webglcontextlost', (/** @type {Event} */ e) => {
-    e.preventDefault();
-    root.classList.remove('lit');
-    stove = null;
-  });
+  // The stove rebuilds itself when the graphics come back. If they don't, the page goes on without.
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let lost;
+  canvas.addEventListener('webglcontextlost', () => (lost = setTimeout(plain, 4000)));
+  canvas.addEventListener('webglcontextrestored', () => clearTimeout(lost));
   frame(performance.now());
+} else plain();
+
+/** The page without fire: every word in its place, and rings drawn by the stylesheet. */
+function plain() {
+  stove = null;
+  root.classList.remove('lit');
+  for (const c of chapters) for (const w of c.words) w.style.opacity = '';
+  for (const { li } of tags) li.removeAttribute('style');
+  light(shown < 0 ? NIGHT : shown);
 }

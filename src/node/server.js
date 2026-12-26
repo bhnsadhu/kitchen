@@ -358,6 +358,8 @@ export function createUiServer(initialApp, opts = {}) {
 
     if (resource === 'status' && method === 'GET') return sendJson(res, 200, { ...(await statusSnapshot(app)), activeRun: firstOrder() });
 
+    if (resource === 'heat' && method === 'GET') return sendJson(res, 200, await board.heat());
+
     if (resource === 'board') {
       if (method === 'GET' && !id) return sendJson(res, 200, await board.snapshot());
       if (method === 'GET' && id) return sendJson(res, 200, await board.detail(id));

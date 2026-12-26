@@ -28,7 +28,8 @@ before(async () => {
   await openProject(projectDir).init();
   const home = join(dir, 'home');
   await openHome(home).saveConnections(demoCrew({ delayMs: 120 }));
-  const app = openApp({ cwd: projectDir, env: { ...process.env, KITCHEN_HOME: home } });
+  // Its own empty log folders, so nothing here reads your real chats.
+  const app = openApp({ cwd: projectDir, env: { ...process.env, KITCHEN_HOME: home, CLAUDE_CONFIG_DIR: join(dir, 'claude'), CODEX_HOME: join(dir, 'codex') } });
   ui = createUiServer(app, { token: TOKEN, uiDir });
   port = await ui.listen(0);
 });
@@ -238,4 +239,12 @@ test('usage and suggestions are available to the dashboard', async () => {
   const suggestions = await call('GET', '/api/suggest');
   assert.equal(suggestions.status, 200);
   assert.ok(Array.isArray(suggestions.json));
+});
+
+test('the heat dial has three windows, and nothing cooked is zero', async () => {
+  const r = await call('GET', '/api/heat');
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.json.day.days, r.json.week.days, r.json.month.days], [1, 7, 30]);
+  assert.deepEqual([r.json.month.total, r.json.month.shift], [0, null]);
+  assert.equal((await call('GET', '/api/heat', { auth: false })).status, 401);
 });

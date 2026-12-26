@@ -1,7 +1,8 @@
 // @ts-check
 /**
  * Terminal styling. Quiet by default: one accent colour, dim for secondary text,
- * and nothing at all when output isn't a terminal or NO_COLOR is set.
+ * and nothing at all when output isn't a terminal or NO_COLOR is set. Only the
+ * heat chart uses the agents' own colours.
  */
 
 /** @param {NodeJS.WriteStream} stream */
@@ -24,6 +25,10 @@ export function palette(on) {
     red: wrap('31', '39'),
     yellow: wrap('33', '39'),
     cyan: wrap('36', '39'),
+    claude: wrap('38;5;209', '39'),
+    codex: wrap('38;5;75', '39'),
+    /** Claude Code's part of a character on top of Codex's. */
+    claudeOnCodex: wrap('38;5;209;48;5;75', '39;49'),
   };
 }
 

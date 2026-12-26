@@ -34,6 +34,7 @@
       </a>
       <nav aria-label="Main">
         <a class="wide-only" href="#all">How it works</a>
+        <a class="wide-only" href="#heat">Heat dial</a>
         <a href="#questions">Questions</a>
         <a href="https://github.com/bhnsadhu/kitchen">GitHub</a>
       </nav>
@@ -149,14 +150,24 @@
         </dl>
       </section>
 
-      <section class="end" id="start" data-pose="end">
+      <section class="heat" id="heat" data-pose="heat">
         <div class="pin">
-          <div class="words">
-            <h2>The kitchen is open</h2>
-            <p class="lead">One command, and it opens in your browser.</p>
+          <div class="say">
+            <h2>Which kitchen do you&nbsp;run?</h2>
+            <p class="lead">Kitchen looks back 30 days and draws when your agents really cook. The taller the flame, the busier that half hour. Post it as a picture or a clip: there are no project names on it.</p>
             <div class="command"><code>npx github:bhnsadhu/kitchen</code><button type="button" data-copy="npx github:bhnsadhu/kitchen">Copy</button></div>
+            <fieldset class="kinds" id="kinds">
+              <legend>Five we made up. Yours comes from your own logs.</legend>
+            </fieldset>
           </div>
-          <div class="spot" data-spot></div>
+          <div class="at-burner">
+            <div class="spot" data-spot></div>
+            <div class="dial" id="dial" aria-hidden="true">
+              <p class="dial-count"></p>
+              <div class="dial-name"><p></p><strong></strong><p></p></div>
+              <span class="dial-hour"></span><span class="dial-hour"></span><span class="dial-hour"></span><span class="dial-hour"></span>
+            </div>
+          </div>
         </div>
       </section>
     </main>

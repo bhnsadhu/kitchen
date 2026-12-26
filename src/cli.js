@@ -14,7 +14,7 @@ import { PAID_ENV as CODEX_PAID } from './adapters/codex.js';
 import { PAID_ENV as GEMINI_PAID } from './adapters/gemini.js';
 import { PAID_ENV as CURSOR_PAID } from './adapters/cursor.js';
 import { formatLimit } from './core/budget.js';
-import { renderRun, renderUsage, usageSummary, unreportedCount } from './core/report.js';
+import { renderHeat, renderRun, renderUsage, usageSummary, unreportedCount } from './core/report.js';
 import { formatMeasured, formatTotal } from './core/measure.js';
 import { billingLabel, coveredByPlan, formatBilled } from './core/usage.js';
 import { providerFacts, suggest } from './core/catalog.js';
@@ -73,6 +73,7 @@ let c = palette(supportsColor());
 const HELP = () => `${MARK} ${c.bold('kitchen')}  see every coding agent on your computer in one place
 
   ${c.bold('kitchen')}                      open the board in your browser (also: kitchen ui)
+  ${c.bold('kitchen heat')}                 when your agents cook, hour by hour, and what kitchen that makes
   ${c.bold('kitchen status')}               who's connected here, as text
   ${c.bold('kitchen demo')}                 watch three mock agents hand off a task (no accounts, $0)
   ${c.bold('kitchen init')}                 set up kitchen in this project
@@ -184,6 +185,8 @@ async function main() {
       return process.stdout.isTTY && !flags.json ? board(app, flags) : home(app, flags);
     case 'status':
       return home(app, flags);
+    case 'heat':
+      return heat(app, flags);
     case 'init':
       return init(app, flags);
     case 'agents':
@@ -301,6 +304,18 @@ async function home(app, flags) {
     out();
   }
   out(`  ${c.dim('Next:')} ${nextHint(app, rows.length, found.length, memoryCount)}`);
+}
+
+/** @param {App} app @param {Flags} flags */
+async function heat(app, flags) {
+  const range = /** @type {Record<string, 'day' | 'week' | 'month'>} */ ({ '1d': 'day', '7d': 'week', '30d': 'month' })[flags.window ?? '30d'];
+  if (!range) throw new UserError(`Bad --window "${flags.window}". Use 1d, 7d or 30d.`);
+  const { createBoard } = await import('./node/board.js');
+  const found = (await createBoard(app).heat())[range];
+  if (flags.json) return json(found);
+  out();
+  out(indent(renderHeat(found, c), '  '));
+  if (found.shift) out(`\n  ${c.bold('kitchen')} ${c.dim('shows it as a ring of fire, with a picture and a clip to share.')}`);
 }
 
 /**
