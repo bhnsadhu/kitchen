@@ -85,6 +85,15 @@ test('claude code: helper agents, commands and broken lines are not your words',
   assert.deepEqual((await claudeMessages(path, 5)).map((m) => [m.from, m.text]), [['you', 'Real words'], ['agent', 'Reply']]);
 });
 
+test('claude code: a copy it set aside is not another chat', async (t) => {
+  const dir = await tempDir(t);
+  const rows = [user('Fix the bug'), reply([text('Fixed it.')], 'end_turn')];
+  await claudeOne(dir, rows);
+  await writeFile(join(dir, 'projects', '-work-app', `${ID}.orphaned-1766700000-ab12.jsonl`), lines(rows));
+  const { sessions } = await claudeSessions({ env: { CLAUDE_CONFIG_DIR: dir }, since: 0, cache: new Map() });
+  assert.deepEqual(sessions.map((s) => s.sessionId), [ID]);
+});
+
 test('claude code: no install means not found, not an error', async (t) => {
   assert.deepEqual(await claudeSessions({ env: { CLAUDE_CONFIG_DIR: join(await tempDir(t), 'none') }, since: 0, cache: new Map() }), { found: false, sessions: [] });
 });

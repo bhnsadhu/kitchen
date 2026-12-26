@@ -91,10 +91,10 @@ test('claude code: a log that grows is picked up where it was left', async (t) =
 test('claude code: old logs, hidden folders and other files are left out', async (t) => {
   const { put, look } = await folder(t);
   await put(CLAUDE, [says(0, 'Build it'), works(1, 'end_turn')]);
-  await put('projects/-work-app/notes.txt', [says(0, 'Not a log')]);
+  for (const other of ['notes.txt', `${ID}/tool-results/rows.jsonl`, 'connector-downloads/data.jsonl', `${ID}.orphaned-1-a.jsonl`]) await put(`projects/-work-app/${other}`, [says(5, 'Not a chat'), works(9, 'end_turn')]);
   assert.equal((await claudeWork(look({ since: Date.now() + MIN }))).length, 0);
   assert.equal((await claudeWork(look({ skip: (/** @type {string} */ dir) => dir === '/work/app' }))).length, 0);
-  assert.equal((await claudeWork(look())).length, 1);
+  assert.deepEqual(minutes(await claudeWork(look())), [[[0, 1]]]);
   assert.deepEqual(await claudeWork({ env: { CLAUDE_CONFIG_DIR: '/nowhere' }, since: 0, cache: new Map() }), []);
 });
 

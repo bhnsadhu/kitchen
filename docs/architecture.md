@@ -1,6 +1,9 @@
 # How kitchen is built
 
-Kitchen is a small program that runs on your computer. It starts the coding agents you already use (Claude Code, Codex, Gemini CLI, Grok Build) through their official command-line tools, gives each one the shared project notes it should see, passes the work from one agent to the next, and records what each step used.
+Kitchen is a small program that runs on your computer. It does two things.
+
+- **It watches.** It reads the chat logs Claude Code and Codex already keep, and shows every chat on one board: which ones are working, which one needs you, and which ones were left unfinished. This part never writes to those logs.
+- **It hands out work.** It starts the coding agents you already use (Claude Code, Codex, Gemini CLI, Grok Build) through their official command-line tools, gives each one the shared project notes it should see, passes the work from one agent to the next, and records what each step used.
 
 ## Choices, and why
 
@@ -24,9 +27,18 @@ src/core/       browser-safe logic: no Node imports (a test enforces this)
   relay.js      runs steps in order and passes handoffs along
   redact.js     finds and removes things that look like credentials
   catalog.js    what's known about each provider, with sources and dates
+  board.js      decides if a chat is cooking, needs you, is on the back burner or done
+  heat.js       adds up when agents cooked, and names the kitchen that makes
 src/adapters/   one file per agent CLI: how to call it and read its output
-src/node/       files, processes, git, the dashboard server, the MCP server
+src/node/       files, processes, git, the app's server, the MCP server
+  board.js      puts chats, projects and orders together for the board
+  sessions/     reads the chat logs: claude-code.js, codex.js, and work.js for the hours
 src/cli.js      the `kitchen` command
+ui/             the app, served as it is
+  stove.js      the burners and the heat dial, drawn with WebGL 2
+  looks/        the three views: the stove, a list, the heat dial
+  poster.js     makes the picture and the clip of the heat dial
+site/           the website
 test/           node:test suites; fake CLIs in test/fixtures/bin
 ```
 
@@ -41,6 +53,31 @@ test/           node:test suites; fake CLIs in test/fixtures/bin
 | `~/.kitchen/connections.json` | Which agents you connected and your limits. No credentials. Mode 0600. | No |
 | `~/.kitchen/ledger.jsonl` | Usage per step, for budgets | No |
 | `~/.kitchen/active/` | Relays running right now (loop guard for MCP asks) | No |
+| `~/.kitchen/cleared.json` | Chats you cleared from the board | No |
+
+## The board
+
+Every two seconds, while the page is open, Kitchen looks at the end of each log that changed and sorts the chats:
+
+| State | When |
+| --- | --- |
+| Needs you | The agent asked a question, wants a plan approved or waits for a permission, or its last message ends by asking you something. After a day without an answer it moves to the back burner. |
+| Cooking | A turn is running. |
+| Back burner | It ran out of usage, you stopped it, it closed before it finished, or it's still waiting after a day. |
+| Done | The last turn finished. Shown for 14 days. |
+
+Chats from the last 30 days count. Chats in temporary folders, and the ones Kitchen starts itself, stay off the board. What each log can and can't tell is in [integrations.md](integrations.md#reading-chats).
+
+## The heat dial
+
+`kitchen heat` and the Heat view add up when agents were working, per half hour of the day, for today, 7 days or 30 days. Claude Code deletes logs after 30 days unless you changed that, so there's no looking further back.
+
+- A chat cooks from the moment you write until the agent ends its turn.
+- Waiting for your answer doesn't count. Neither does a silence of more than 10 minutes: the computer slept, or the chat was left hanging.
+- Helper agents keep their chat's clock running but don't add to it.
+- Two chats at once count twice. A forked chat's copied start counts once.
+
+Only the times are kept, never what was said. The busiest part of the day names the kitchen: breakfast (5 AM to 11 AM), lunch (to 4 PM), dinner (to 10 PM) or night. When each of the four holds at least 15% of the work, it's a 24-hour kitchen. The picture and the clip are made in your browser and have no project names on them.
 
 ## A relay, step by step
 
@@ -54,7 +91,7 @@ test/           node:test suites; fake CLIs in test/fixtures/bin
 
 ## Two other ways in
 
-- **`kitchen ui`** starts a dashboard server on `127.0.0.1` only. It checks the `Host` header, needs the session token from the link printed in the terminal (exchanged for a `SameSite=Strict`, `HttpOnly` cookie), refuses cross-site changes and sends no CORS headers. It runs one relay at a time and streams progress with server-sent events.
+- **`kitchen`** (or `kitchen ui`) starts the app's server on `127.0.0.1` only. It checks the `Host` header, needs the session token from the link printed in the terminal (exchanged for a `SameSite=Strict`, `HttpOnly` cookie), refuses cross-site changes and sends no CORS headers. It runs one order per project and up to four at once, and streams progress with server-sent events.
 - **`kitchen mcp`** serves kitchen's tools to Claude Code, Codex and other MCP clients. See [mcp.md](mcp.md).
 
 ## Platforms
@@ -63,4 +100,4 @@ macOS and Linux with Node 22 or later are tested in CI. Windows is experimental 
 
 ## The website
 
-kitchen.bhanusadhu.com is a static site. Its demo runs the real `src/core` relay in the browser with mock agents, so what visitors see is the same routing, context scoping and usage accounting the CLI uses. It has no backend and costs nothing to host on a free static tier. AI crawlers are blocked by name in `robots.txt` and at the host's firewall.
+kitchen.bhanusadhu.com is a static site. Its flames, its states and its hand-off are the app's own code: `scripts/build-site.mjs` copies `ui/stove.js` and `src/core` next to the page, and the demo runs the real relay in the browser with mock agents. It has no backend and costs nothing to host on a free static tier. AI crawlers are blocked by name in `robots.txt` and at the host's firewall.

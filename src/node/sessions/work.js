@@ -134,8 +134,9 @@ export async function claudeWork({ env, since, cache, skip }) {
   const root = join(claudeDir(env), 'projects');
   const names = await readdir(root, { recursive: true }).catch(() => /** @type {string[]} */ ([]));
   // project/<chat>.jsonl, and project/<chat>/subagents/….jsonl for its helpers.
+  // Tool output, downloads and copies that were set aside live there too.
   const found = names.flatMap((name) => {
-    const id = /^[^/]+\/([\w-]+)(?:\/.+)?\.jsonl$/.exec(name)?.[1];
+    const id = /^[^/]+\/([\w-]+)(?:\/subagents\/.+)?\.jsonl$/.exec(name)?.[1];
     return id ? [{ id, path: join(root, name) }] : [];
   });
   const logs = await some(found, async ({ id, path }) => ({ id, log: await follow(path, cache, since, claudeLine) }));

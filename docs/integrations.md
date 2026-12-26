@@ -1,6 +1,6 @@
 # Agent integrations
 
-What kitchen knows about each agent service, how it was checked, and what is still unverified. Checked on 2026-12-17. The same facts live in [`src/core/catalog.js`](../src/core/catalog.js), which `kitchen suggest` reads.
+What kitchen knows about each agent service, how it was checked, and what is still unverified. Running agents was checked on 2026-12-17, reading their chats on 2026-12-26. The same facts live in [`src/core/catalog.js`](../src/core/catalog.js), which `kitchen suggest` reads.
 
 Kitchen only uses each vendor's official CLI, the way the vendor documents for scripted use. It never signs in for you, never creates accounts, and never reads or stores tokens. You sign in with the agent's own CLI; kitchen asks that CLI whether you're signed in and how you're billed.
 
@@ -72,6 +72,24 @@ cursor.com's docs now redirect to docs.grok.com, where the CLI is called Grok Bu
 Sources: [overview](https://docs.grok.com/build/overview), [headless scripting](https://docs.grok.com/build/cli/headless-scripting), [pricing](https://grok.com/pricing).
 
 **Not yet verified:** JSON output fields, a read-only mode, and the legacy `cursor-agent` flags.
+
+## Reading chats
+
+The board and the heat dial read the logs Claude Code and Codex write on your computer. Where Claude Code keeps them is [documented](https://code.claude.com/docs/en/claude-directory); what's inside isn't, for either one, so a new version can change it. Kitchen skips lines it doesn't understand, opens the files read-only, and never reads the files where sign-ins are kept.
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Logs | `~/.claude/projects/<folder>/<chat>.jsonl`, or under `CLAUDE_CONFIG_DIR` | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, also packed as `.jsonl.zst`, or under `CODEX_HOME`. Packed logs need Node 22.15 or newer. |
+| Is it running? | `~/.claude/sessions/<pid>.json` names the chat and its status, and that process is alive | A `task_started` with no `task_complete` or `turn_aborted` after it. After 10 quiet minutes it counts as closed. |
+| Needs you | An unanswered `AskUserQuestion` or `ExitPlanMode`, or a waiting status | Only a last message that asks you something |
+| Out of usage | A `rate_limit` error in the log | An `error` that names the usage limit |
+| Names | `ai-title` lines in the log | `~/.codex/session_index.jsonl` |
+| Helper agents | `<chat>/subagents/*.jsonl`, not shown as chats | Logs whose `source` is an object, not shown as chats |
+| Checked with | 2.1.358, 2026-12-26, against real logs | 0.178 to 0.180, 2026-12-26, against real logs |
+
+**What Codex doesn't say.** Requests for approval, permissions and answers are never written to its log: [`policy.rs`](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/policy.rs) lists them as "Transient, non-durable events" (read 2026-12-26). So a Codex chat that waits for a permission looks like it's still cooking.
+
+**How far back.** Claude Code deletes logs older than `cleanupPeriodDays`, 30 days unless you changed it ([what it cleans up](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically), read 2026-12-26). So Kitchen looks back 30 days and no further.
 
 ## Plugins
 

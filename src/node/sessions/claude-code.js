@@ -3,8 +3,8 @@
 //
 // Transcripts are JSONL files in ~/.claude/projects (CLAUDE_CONFIG_DIR moves
 // it). Running sessions also write ~/.claude/sessions/<pid>.json with a busy or
-// idle status. Neither format is a documented contract, so every field is
-// optional here and an unknown shape means "don't show it", never a crash.
+// idle status. Where the files are is documented, what's in them isn't, so every
+// field is optional here and an unknown shape means "don't show it", never a crash.
 // Checked against Claude Code 2.1.358 on 2026-12-26.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -18,6 +18,8 @@ const HEAD = 256 * 1024;
 const TAIL = 768 * 1024;
 /** A long turn can write more than TAIL, so its start is looked for this far back. */
 const FAR_TAIL = 24 * 1024 * 1024;
+/** A chat's own log. Copies Claude Code set aside have more in their name, like "….orphaned-….jsonl". */
+const CHAT = /^[\w-]+\.jsonl$/;
 
 /** @param {NodeJS.ProcessEnv} env */
 export function claudeDir(env) {
@@ -201,7 +203,7 @@ export async function claudeSessions({ env, since, cache }) {
   const live = await liveStatus(dir);
   const paths = (
     await Promise.all(
-      folders.filter((f) => f.isDirectory()).map(async (f) => (await readdir(join(root, f.name)).catch(() => [])).filter((n) => n.endsWith('.jsonl')).map((n) => join(root, f.name, n))),
+      folders.filter((f) => f.isDirectory()).map(async (f) => (await readdir(join(root, f.name)).catch(() => [])).filter((n) => CHAT.test(n)).map((n) => join(root, f.name, n))),
     )
   ).flat();
   const sessions = await Promise.all(
