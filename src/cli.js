@@ -70,9 +70,10 @@ const OPTIONS = /** @type {const} */ ({
 const out = (/** @type {string} */ s = '') => process.stdout.write(`${s}\n`);
 let c = palette(supportsColor());
 
-const HELP = () => `${MARK} ${c.bold('kitchen')}  one board for your AI coding agents
+const HELP = () => `${MARK} ${c.bold('kitchen')}  see every coding agent on your computer in one place
 
-  ${c.bold('kitchen')}                      what's on the board right now
+  ${c.bold('kitchen')}                      open the board in your browser (also: kitchen ui)
+  ${c.bold('kitchen status')}               who's connected here, as text
   ${c.bold('kitchen demo')}                 watch three mock agents hand off a task (no accounts, $0)
   ${c.bold('kitchen init')}                 set up kitchen in this project
   ${c.bold('kitchen connect')} <agent>      bring an agent you're signed into: claude, codex, gemini, cursor
@@ -84,7 +85,6 @@ const HELP = () => `${MARK} ${c.bold('kitchen')}  one board for your AI coding a
   ${c.bold('kitchen sync')}                 give agents opened directly the shared memory and skills
   ${c.bold('kitchen suggest')}              more agents you could connect, free tiers first
   ${c.bold('kitchen doctor')}               check your setup
-  ${c.bold('kitchen ui')}                   open the local dashboard
   ${c.bold('kitchen mcp')}                  kitchen's tools inside Claude Code, Codex and other MCP clients
 
   ${c.dim('Add --json to any command for machine-readable output.')}
@@ -180,6 +180,8 @@ async function main() {
   const app = openApp({ cwd: process.cwd() });
   switch (command) {
     case '':
+      // Typed by a person: open the board. Piped, or asked for JSON: print text.
+      return process.stdout.isTTY && !flags.json ? board(app, flags) : home(app, flags);
     case 'status':
       return home(app, flags);
     case 'init':
@@ -215,10 +217,8 @@ async function main() {
       const { serveStdio } = await import('./node/mcp.js');
       return serveStdio();
     }
-    case 'ui': {
-      const { startServer } = await import('./node/server.js');
-      return startServer(app, { port: flags.port ? Number(flags.port) : undefined, open: !flags['no-open'] });
-    }
+    case 'ui':
+      return board(app, flags);
     default:
       throw new UserError(`Unknown command "${command}". Run \`kitchen help\`.`);
   }
@@ -260,7 +260,15 @@ function providerName(conn) {
   return providerFacts(conn.provider)?.name ?? (conn.provider === 'mock' ? 'Mock agent' : conn.provider);
 }
 
-// ── home ──────────────────────────────────────────────────────────────────────
+// ── board and status ──────────────────────────────────────────────────────────
+
+/** @param {App} app @param {Flags} flags */
+async function board(app, flags) {
+  const port = flags.port === undefined ? undefined : Number(flags.port);
+  if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new UserError(`Bad --port "${flags.port}". Use a number from 1 to 65535.`);
+  const { startServer } = await import('./node/server.js');
+  return startServer(app, { port, open: !flags['no-open'] });
+}
 
 /** @param {App} app @param {Flags} flags */
 async function home(app, flags) {
@@ -270,8 +278,8 @@ async function home(app, flags) {
 
   out(`${MARK} ${c.bold('kitchen')}  ${c.dim(app.root ?? 'no kitchen in this folder yet')}`);
   out();
-  out(c.bold('  On the board'));
-  if (rows.length === 0) out(c.dim('    Nobody here yet.'));
+  out(c.bold('  Connected agents'));
+  if (rows.length === 0) out(c.dim('    None yet.'));
   for (const r of rows) {
     const dot = r.ready ? c.green('●') : c.dim('○');
     const plan = r.availability.plan ? ` (${r.availability.plan})` : '';
@@ -341,7 +349,7 @@ async function init(app, flags) {
 async function agents(app, flags) {
   const rows = await agentRows(app);
   if (flags.json) return json(rows);
-  if (rows.length === 0) return void out(`No agents on the board yet. ${c.bold('kitchen connect claude')} or ${c.bold('kitchen suggest')}.`);
+  if (rows.length === 0) return void out(`No agents connected yet. ${c.bold('kitchen connect claude')} or ${c.bold('kitchen suggest')}.`);
   for (const r of rows) {
     const x = r.connection;
     out(`${r.ready ? c.green('●') : c.dim('○')} ${c.bold(x.id)}  ${providerName(x)}  ${c.dim(r.availability.version ?? '')}`);
@@ -846,6 +854,6 @@ main().catch((err) => {
     process.exitCode = 2;
     return;
   }
-  process.stderr.write(`${c.red('kitchen hit an unexpected error:')} ${err?.stack ?? err}\n`);
+  process.stderr.write(`${c.red('Kitchen hit an unexpected error:')} ${err?.stack ?? err}\n`);
   process.exitCode = 1;
 });

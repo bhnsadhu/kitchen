@@ -1,21 +1,26 @@
-# kitchen
+# Kitchen
 
-> Kitchen connects the coding agents you already use (Claude Code, Codex, Gemini CLI, Grok Build) so they share project memory and skills, hand work to each other, and show honestly what each step used. It runs locally, uses each agent's official CLI and your own plans, never stores credentials, and blocks paid usage unless you allow it.
+> Kitchen shows every Claude Code and Codex chat on your computer in one place: which ones are working, which one is waiting for you, and which ones were left unfinished. You can also give it a task, and it passes the work between your agents so the one that reviews the code isn't the one that wrote it. It runs on your computer, is free and open source (MIT), never stores credentials, and blocks paid usage unless you allow it.
 
 Source: https://github.com/bhnsadhu/kitchen
-Requires: Node.js 22 or newer. No other dependencies.
+Requires: Node.js 22 or newer on macOS or Linux. No other dependencies. Windows is untested.
 
-## If a user asked you to set up kitchen
+## Open the board
+
+`npx github:bhnsadhu/kitchen` finds the chats Claude Code and Codex already keep on this computer and opens the board in the browser. Nothing to set up, no account. It only reads those chat logs and never changes them, and the page can only be reached from this computer.
+
+Always use the full `npx github:bhnsadhu/kitchen` form, or install it first as below. The npm package named "kitchen" is a different project.
+
+## If a user asked you to set up Kitchen
 
 Ask the user before installing anything, and never sign in to an agent service for them; they sign in with that agent's own CLI.
 
-1. Try it with mock agents (no accounts, no cost): `npx github:bhnsadhu/kitchen demo`
-2. Install: `npm install -g github:bhnsadhu/kitchen`
-3. In the project folder: `kitchen init`
-4. Connect agents the user is already signed in to: `kitchen connect claude`, `kitchen connect codex`. Kitchen checks sign-in and billing with each CLI's own status command. If it says billing is unknown, ask the user how that agent is billed, then run `kitchen connect <agent> --billing free|subscription --confirm-billing`.
-5. Share what every agent should know: `kitchen memory add "<title>" "<text>"`
-6. Run a task through plan, build and review: `kitchen run "<task>"` (add `--dry-run` to preview the routing without calling any agent)
-7. Optional, kitchen's tools and skills inside the agents, as a plugin. Claude Code: `claude plugin marketplace add bhnsadhu/kitchen`, then `claude plugin install kitchen@kitchen`. Codex: `codex plugin marketplace add bhnsadhu/kitchen`, then `codex plugin add kitchen@kitchen`. Without plugins: `claude mcp add --scope user kitchen -- kitchen mcp`, or `codex mcp add kitchen -- kitchen mcp` plus `tool_timeout_sec = 900` under `[mcp_servers.kitchen]` in `~/.codex/config.toml`.
+1. Install: `npm install -g github:bhnsadhu/kitchen`. After that, `kitchen` opens the board and `kitchen status` prints who is connected as text.
+2. To see a task passed between pretend agents (no accounts, no cost): `kitchen demo`
+3. To give tasks to real agents, connect the ones the user is already signed in to: `kitchen connect claude`, `kitchen connect codex`. Kitchen checks sign-in and billing with each CLI's own status command. If it says billing is unknown, ask the user how that agent is billed, then run `kitchen connect <agent> --billing free|subscription --confirm-billing`.
+4. Give a task from the board, or in a project folder: `kitchen init`, then `kitchen run "<task>"` (add `--dry-run` to preview the routing without calling any agent).
+5. Share what every agent should know about a project: `kitchen memory add "<title>" "<text>"`
+6. Optional, Kitchen's tools and skills inside the agents, as a plugin. Claude Code: `claude plugin marketplace add bhnsadhu/kitchen`, then `claude plugin install kitchen@kitchen`. Codex: `codex plugin marketplace add bhnsadhu/kitchen`, then `codex plugin add kitchen@kitchen`. Without plugins: `claude mcp add --scope user kitchen -- kitchen mcp`, or `codex mcp add kitchen -- kitchen mcp` plus `tool_timeout_sec = 900` under `[mcp_servers.kitchen]` in `~/.codex/config.toml`.
 
 ## Docs
 

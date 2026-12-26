@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Builds the static website: site/ plus the browser-safe core (src/core),
-// which the in-page demo imports. No dependencies; output goes to dist/
+// Builds the static website: site/ plus the parts it shares with the app: the
+// stove, the wording, the icon and the font from ui/, and the browser-safe core
+// (src/core) that the in-page demo runs. No dependencies; output goes to dist/
 // (or the folder given as the first argument).
 import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ORIGIN = 'https://kitchen.bhanusadhu.com';
+const SHARED = ['stove.js', 'kit.js', 'icon.svg', 'fonts'];
 
 /** @param {string} dir @returns {Promise<string[]>} */
 async function walk(dir) {
@@ -25,6 +27,7 @@ export async function buildSite(outDir = join(ROOT, 'dist')) {
   await mkdir(outDir, { recursive: true });
   await cp(join(ROOT, 'site'), outDir, { recursive: true });
   await cp(join(ROOT, 'src', 'core'), join(outDir, 'core'), { recursive: true });
+  for (const name of SHARED) await cp(join(ROOT, 'ui', name), join(outDir, name), { recursive: true });
   const pages = (await walk(outDir))
     .filter((p) => p.endsWith('.html'))
     .map((p) => relative(outDir, p).split(sep).join('/'))

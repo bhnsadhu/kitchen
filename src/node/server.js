@@ -573,7 +573,7 @@ export function createUiServer(initialApp, opts = {}) {
 
     if (url.pathname === '/' && url.searchParams.has('t')) {
       const given = url.searchParams.get('t') ?? '';
-      if (!sameSecret(given, token)) throw new HttpError(401, 'That link has expired. Run `kitchen ui` again and use the new link.');
+      if (!sameSecret(given, token)) throw new HttpError(401, 'That link has expired. Start Kitchen again and use the new link it prints.');
       res.writeHead(303, {
         location: '/',
         'set-cookie': `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/`,
@@ -585,22 +585,15 @@ export function createUiServer(initialApp, opts = {}) {
     }
 
     if (!authed(req)) {
-      if (url.pathname.startsWith('/api/')) throw new HttpError(401, 'Not signed in to this dashboard. Use the link from `kitchen ui`.');
-      return sendHtml(res, 401, '<!doctype html><meta charset="utf-8"><title>kitchen</title><p>Open the dashboard with the link <code>kitchen ui</code> printed in your terminal.</p>');
+      if (url.pathname.startsWith('/api/')) throw new HttpError(401, 'Not signed in. Open the link Kitchen printed in your terminal.');
+      return sendHtml(res, 401, '<!doctype html><meta charset="utf-8"><title>Kitchen</title><p>Open the link Kitchen printed in your terminal.</p>');
     }
 
     if (url.pathname.startsWith('/api/')) return api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed.');
     if (url.pathname.startsWith('/core/')) return sendFile(res, coreDir, url.pathname.slice('/core'.length));
     const rel = url.pathname === '/' ? '/index.html' : url.pathname;
-    try {
-      return await sendFile(res, uiDir, rel);
-    } catch (err) {
-      if (rel === '/index.html' && err instanceof HttpError && err.status === 404) {
-        return sendHtml(res, 200, '<!doctype html><meta charset="utf-8"><title>kitchen</title><p>The kitchen dashboard is not built yet. The local API is running at <code>/api/status</code>.</p>');
-      }
-      throw err;
-    }
+    return sendFile(res, uiDir, rel);
   };
 
   const server = createServer((req, res) => {
@@ -610,7 +603,7 @@ export function createUiServer(initialApp, opts = {}) {
       if (err instanceof UserError) return sendJson(res, 400, { error: err.message });
       if (err?.name === 'SecretDetectedError') return sendJson(res, 422, { error: err.message });
       log(`unexpected error: ${err?.stack ?? err}`);
-      return sendJson(res, 500, { error: 'kitchen hit an unexpected error. Details are in the terminal.' });
+      return sendJson(res, 500, { error: 'Kitchen hit an unexpected error. Details are in the terminal.' });
     });
   });
 
@@ -676,12 +669,12 @@ export async function startServer(app, opts = {}) {
     }
   }
   const link = `http://127.0.0.1:${port}/?t=${ui.token}`;
-  process.stdout.write(`kitchen dashboard: ${link}\n`);
-  process.stdout.write('Only this computer can reach it, and the link works until you stop it with Ctrl-C.\n');
+  process.stdout.write(`The kitchen is open: ${link}\n`);
+  process.stdout.write('Only this computer can reach it. It stays open until you press Ctrl-C.\n');
   if (opts.open !== false) openBrowser(link);
   await new Promise((resolveStop) => {
     process.once('SIGINT', async () => {
-      process.stdout.write('\nStopping the dashboard…\n');
+      process.stdout.write('\nClosing the kitchen…\n');
       await ui.close();
       resolveStop(undefined);
     });

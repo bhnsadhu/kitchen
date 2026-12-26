@@ -4,16 +4,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
     <title>Kitchen</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
     <header class="bar">
-      <h1 class="mark"><img src="/icon.svg" alt="" width="26" height="26" />Kitchen</h1>
+      <h1 class="mark">
+        <svg viewBox="8 6 48 50" width="26" height="27" aria-hidden="true"><path d="M32 9c4.400 8 5.400 13.500 5.400 18.500a5.400 5.400 0 0 1-10.800 0C26.600 22.500 27.600 17 32 9Z" /><path d="M19.500 17c4 6.200 4.800 10.400 4.600 14.200a4.700 4.700 0 0 1-9.300-.8c.2-4 1.700-8 4.700-13.400Z" /><path d="M44.500 17c-4 6.200-4.800 10.400-4.600 14.200a4.700 4.700 0 0 0 9.300-.8c-.2-4-1.700-8-4.700-13.400Z" /><ellipse cx="32" cy="43" rx="21" ry="8.500" fill="none" stroke="currentColor" stroke-width="5" /></svg>
+        Kitchen
+      </h1>
       <p class="counts" id="counts" role="status"></p>
-      <fieldset class="looks" id="looks"><legend class="sr">Look</legend></fieldset>
+      <fieldset class="looks" id="looks"><legend class="sr">View</legend></fieldset>
     </header>
     <main id="view"></main>
     <form class="order" id="order"></form>

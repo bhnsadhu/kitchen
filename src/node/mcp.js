@@ -359,7 +359,7 @@ export function createMcpHandler({ app, env = process.env, notify = () => {}, ve
           return reply({ content: [{ type: 'text', text }], isError: false });
         } catch (err) {
           const known = err instanceof ToolError || err instanceof UserError || /** @type {Error} */ (err)?.name === 'SecretDetectedError';
-          const text = known ? /** @type {Error} */ (err).message : `kitchen hit an unexpected error: ${/** @type {Error} */ (err)?.message ?? err}`;
+          const text = known ? /** @type {Error} */ (err).message : `Kitchen hit an unexpected error: ${/** @type {Error} */ (err)?.message ?? err}`;
           return reply({ content: [{ type: 'text', text }], isError: true });
         }
       }

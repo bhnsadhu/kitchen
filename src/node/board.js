@@ -23,6 +23,8 @@ const LOOK_BACK_MS = 30 * DAY;
 const DONE_FOR_MS = 14 * DAY;
 const GIT_TTL_MS = 20_000;
 const RELAY_MARK = '# Kitchen relay:';
+/** What an order's agent is busy with, by role. @type {Record<string, string>} */
+const DOING = { plan: 'Planning', build: 'Building', review: 'Reviewing', fix: 'Fixing', ask: 'Answering' };
 
 /** @param {string} path */
 function real(path) {
@@ -155,7 +157,7 @@ export function createBoard(app, o = {}) {
       path: run.cwd,
       state: /** @type {import('../core/board.js').BoardState} */ (active ? 'cooking' : ok ? 'done' : 'back-burner'),
       reason: active ? 'working' : ok ? 'finished' : run.status === 'cancelled' ? 'interrupted' : run.status === 'running' ? 'stopped' : 'failed',
-      line: active ? `${step?.role ?? 'work'} step` : ok ? clean(run.steps.at(-1)?.output ?? '', 180) : failed ? clean(failed, 180) : 'Stopped before it finished.',
+      line: active ? (DOING[step?.role ?? ''] ?? 'Working') : ok ? clean(run.steps.at(-1)?.output ?? '', 180) : failed ? clean(failed, 180) : 'Stopped before it finished.',
       steps: run.steps.map((s) => ({ role: s.role, tool: s.provider, status: s.status })),
       startedAt: Date.parse(run.startedAt) || at,
       turnStartedAt: Date.parse(run.startedAt) || at,

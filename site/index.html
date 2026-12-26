@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Kitchen: see all your coding agents in one place</title>
+    <meta name="description" content="Kitchen is a free, open source board that shows every Claude Code and Codex chat on your computer, what each one is doing, and which one needs you." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://kitchen.bhanusadhu.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kitchen.bhanusadhu.com/" />
+    <meta property="og:title" content="Kitchen: let your agents cook" />
+    <meta property="og:description" content="See every coding agent on your computer in one place, and which one needs you. Free and open source." />
+    <meta property="og:image" content="https://kitchen.bhanusadhu.com/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A ring of blue flame around the words Let your agents cook" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/main.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#all">Skip to how it works</a>
+    <canvas id="stove" aria-hidden="true"></canvas>
+
+    <header class="bar">
+      <a class="mark" href="#top" aria-label="Kitchen, back to the top">
+        <svg viewBox="8 6 48 50" width="26" height="27" aria-hidden="true"><path d="M32 9c4.4 8 5.4 13.5 5.4 18.5a5.4 5.4 0 0 1-10.8 0C26.6 22.5 27.6 17 32 9Z" /><path d="M19.5 17c4 6.2 4.8 10.4 4.6 14.2a4.7 4.7 0 0 1-9.3-.8c.2-4 1.7-8 4.7-13.4Z" /><path d="M44.5 17c-4 6.2-4.8 10.4-4.6 14.2a4.7 4.7 0 0 0 9.3-.8c-.2-4-1.7-8-4.7-13.4Z" /><ellipse cx="32" cy="43" rx="21" ry="8.5" fill="none" stroke="currentColor" stroke-width="5" /></svg>
+        Kitchen
+      </a>
+      <nav aria-label="Main">
+        <a class="wide-only" href="#all">How it works</a>
+        <a href="#questions">Questions</a>
+        <a href="https://github.com/bhnsadhu/kitchen">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero" data-pose="hero">
+        <div class="pin">
+          <div class="spot" data-spot></div>
+          <div class="hero-say">
+            <h1>Let your<br />agents cook</h1>
+            <p class="lead">See every coding agent on your computer in one place, and which one needs you.</p>
+          </div>
+          <div class="hero-do">
+            <div class="command"><code>npx github:bhnsadhu/kitchen</code><button type="button" data-copy="npx github:bhnsadhu/kitchen">Copy</button></div>
+            <p class="small">Free and open source. Works with Claude Code and Codex.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="all" id="all" data-pose="all">
+        <div class="pin">
+          <div class="say">
+            <h2>Every agent gets a&nbsp;burner</h2>
+            <div>
+              <p class="lead">Kitchen finds your chats by itself. Claude Code burns <span class="orange">orange</span>, Codex burns <span class="blue">blue</span>, and each dial fills while the agent works, one tick a minute.</p>
+              <p class="count" id="count">1 needs you, 3 cooking, 4 on the back burner</p>
+            </div>
+          </div>
+          <div class="spot" data-spot></div>
+          <ul class="labels" id="labels" aria-label="An example stove with eight chats on it"></ul>
+        </div>
+      </section>
+
+      <section class="you" id="you" data-pose="you">
+        <div class="pin">
+          <div class="say">
+            <h2>White means it’s your&nbsp;turn</h2>
+            <p class="lead">When an agent asks a question, wants a plan approved or needs a permission, its flame turns white. Open the chat from here, answer, and it goes back to cooking.</p>
+          </div>
+          <div class="at-burner">
+            <div class="spot" data-spot></div>
+            <div class="chat" id="chat" aria-live="polite">
+              <p class="chat-who"><strong>billing</strong> <span class="orange">Claude Code</span></p>
+              <p class="chat-text" id="chat-text">Should refunds go back to the card, or to store credit?</p>
+              <button type="button" class="button" id="chat-do">Open the chat</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="back" id="back" data-pose="back">
+        <div class="pin">
+          <div class="spot" data-spot></div>
+          <div class="say">
+            <h2>Nothing gets forgotten</h2>
+            <p class="lead">Chats that ran out of usage, got stopped halfway or never heard back from you sit on the back burner until you finish them or clear them.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="order" id="order" data-pose="order">
+        <div class="pin">
+          <div class="at-burner">
+            <div class="spot" data-spot></div>
+            <p class="order-now" id="order-now" aria-live="polite"><strong>Free burner</strong><span>Ready when you are</span></p>
+          </div>
+          <div class="say">
+            <h2>One builds, another&nbsp;checks</h2>
+            <p class="lead">Give Kitchen a task and a project. It passes the work between your agents, so the one that reviews the code isn’t the one that wrote it.</p>
+            <form class="ask" id="ask">
+              <label class="sr" for="task">A task for your agents</label>
+              <input id="task" name="task" maxlength="120" autocomplete="off" value="Add dark mode" />
+              <button class="button" id="ask-do">Start cooking</button>
+            </form>
+            <ol class="steps" id="steps">
+              <li data-role="plan"><strong>Plan</strong><span class="orange">Claude Code</span><span class="note">Wrote a four-step plan. No files changed.</span></li>
+              <li data-role="build"><strong>Build</strong><span class="blue">Codex</span><span class="note">Implemented plan steps 1 to 3 (simulated).</span></li>
+              <li data-role="review"><strong>Review</strong><span class="orange">Claude Code</span><span class="note">Review finished. One suggestion, no blockers.</span></li>
+            </ol>
+            <p class="small">This is Kitchen’s real hand-off code, running here with pretend agents.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="questions" id="questions" data-pose="dark">
+        <h2>Before you turn it&nbsp;on</h2>
+        <dl>
+          <div>
+            <dt>Which agents does it work with?</dt>
+            <dd>Claude Code and Codex. Their chats show up by themselves and both can take tasks. Codex doesn’t log when it’s waiting for a permission, so that one keeps burning blue. Gemini CLI and Grok Build can take tasks too, but that part is built from their docs and hasn’t been tested yet.</dd>
+          </div>
+          <div>
+            <dt>What does it cost?</dt>
+            <dd>Nothing. It’s MIT licensed. Your agents run on the plans you already have, and paid API use stays off unless you switch it on yourself.</dd>
+          </div>
+          <div>
+            <dt>What can it see?</dt>
+            <dd>The chat logs Claude Code and Codex already keep on your computer. Kitchen reads them there, never changes them and sends nothing anywhere. There’s no account.</dd>
+          </div>
+          <div>
+            <dt>Can it mess up my code?</dt>
+            <dd>Watching is read-only. When you give it a task, it asks before agents edit a project and runs one task per project at a time. Commit your own work first so you can undo theirs.</dd>
+          </div>
+          <div>
+            <dt>What do I need?</dt>
+            <dd>Node 22 or newer on a Mac or Linux, and Claude Code or Codex signed in. Windows is untested.</dd>
+          </div>
+          <div>
+            <dt>How do I get rid of it?</dt>
+            <dd>Delete the <code>.kitchen</code> folder in your home folder. Nothing else needs undoing.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="end" id="start" data-pose="end">
+        <div class="pin">
+          <div class="words">
+            <h2>The kitchen is open</h2>
+            <p class="lead">One command, and it opens in your browser.</p>
+            <div class="command"><code>npx github:bhnsadhu/kitchen</code><button type="button" data-copy="npx github:bhnsadhu/kitchen">Copy</button></div>
+          </div>
+          <div class="spot" data-spot></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>Kitchen is an independent project. It isn’t made by or connected to Anthropic or OpenAI.</p>
+      <nav aria-label="More">
+        <a href="https://github.com/bhnsadhu/kitchen">GitHub</a>
+        <a href="https://github.com/bhnsadhu/kitchen/blob/main/docs/architecture.md">How it’s built</a>
+        <a href="https://github.com/bhnsadhu/kitchen/blob/main/docs/integrations.md">Agent support</a>
+        <a href="https://github.com/bhnsadhu/kitchen/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/bhnsadhu/kitchen/blob/main/LICENSE">MIT licence</a>
+      </nav>
+    </footer>
+  </body>
+</html>

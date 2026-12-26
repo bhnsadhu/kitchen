@@ -1,14 +1,12 @@
 // @ts-check
 import { h, agent, ago, api, gitNote, reasonWord, stateWord } from './kit.js';
-import { mountLine } from './looks/line.js';
-import { mountTickets } from './looks/tickets.js';
+import { mountStove } from './looks/stove.js';
 import { mountBoard } from './looks/board.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const LOOKS = /** @type {Record<string, { name: string, mount: (root: HTMLElement, actions: any) => { update: (d: any) => void, destroy: () => void } }>} */ ({
-  line: { name: 'Kitchen', mount: mountLine },
-  tickets: { name: 'Tickets', mount: mountTickets },
-  board: { name: 'Board', mount: mountBoard },
+  stove: { name: 'Stove', mount: mountStove },
+  list: { name: 'List', mount: mountBoard },
 });
 const CREWS = [
   { id: 'relay', name: 'Plan, build, review', steps: 'plan,build,review' },
@@ -21,10 +19,10 @@ const CREWS = [
 let data = null;
 /** @type {any} */
 let status = null;
-/** @type {ReturnType<typeof mountLine> | null} */
+/** @type {ReturnType<typeof mountStove> | null} */
 let view = null;
-let look = localStorage.getItem('kitchen.look') ?? 'line';
-if (!LOOKS[look]) look = 'line';
+let look = localStorage.getItem('kitchen.look') ?? 'stove';
+if (!LOOKS[look]) look = 'stove';
 /** @type {string | null} */
 let openId = null;
 
@@ -33,17 +31,17 @@ let openId = null;
 function showLook() {
   view?.destroy();
   document.body.dataset.look = look;
-  view = LOOKS[look].mount($('view'), { open: showCard });
+  view = LOOKS[look].mount($('view'), { open: showCard, list: () => pick('list') });
   if (data) view.update(data);
 }
-for (const [id, { name }] of Object.entries(LOOKS))
-  $('looks').append(
-    h('label', {}, h('input', { type: 'radio', name: 'look', value: id, checked: id === look, onchange: () => {
-      look = id;
-      localStorage.setItem('kitchen.look', id);
-      showLook();
-    } }), h('span', {}, name)),
-  );
+/** @param {string} id */
+function pick(id) {
+  look = id;
+  localStorage.setItem('kitchen.look', id);
+  $('looks').elements[id].checked = true;
+  showLook();
+}
+for (const [id, { name }] of Object.entries(LOOKS)) $('looks').append(h('label', {}, h('input', { type: 'radio', name: 'look', id, value: id, checked: id === look, onchange: () => pick(id) }), h('span', {}, name)));
 
 // ── data ──────────────────────────────────────────────────────────────────────
 
@@ -83,7 +81,7 @@ async function showCard(card) {
   sheet.replaceChildren(
     h('div', { class: 'sheet-head' },
       h('div', {}, h('h2', { id: 'sheet-title' }, card.title), h('p', {}, `${card.project}, ${agent(card.tool).name}`)),
-      h('button', { class: 'x', 'aria-label': 'Close', onclick: () => sheet.close() }, '✕')),
+      h('button', { class: 'x', 'aria-label': 'Close', onclick: () => sheet.close() }, 'Close')),
     h('p', { class: 'sheet-state', 'data-state': card.state }, h('strong', {}, stateWord(card.state)), ` ${card.state === 'cooking' ? `for ${ago(card.turnStartedAt ?? card.startedAt)}` : `${reasonWord(card.reason)}, ${ago(card.updatedAt)}${card.updatedAt > Date.now() - 60000 ? '' : ' ago'}`}`),
     gitNote(card.git) ? h('p', { class: 'sheet-git' }, `${gitNote(card.git)} on ${card.git.branch}`) : '',
     card.folderGone ? h('p', { class: 'sheet-git' }, `Its folder was moved or renamed (${card.path}), so the chat may not reopen.`) : '',

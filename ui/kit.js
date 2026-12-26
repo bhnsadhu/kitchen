@@ -17,14 +17,14 @@ export function h(tag, props = {}, ...kids) {
 }
 
 const AGENTS = /** @type {Record<string, { name: string, color: string }>} */ ({
-  'claude-code': { name: 'Claude Code', color: '#f08a54' },
-  codex: { name: 'Codex', color: '#63b8ff' },
-  gemini: { name: 'Gemini', color: '#b9a2ff' },
-  cursor: { name: 'Cursor', color: '#e4e4dc' },
-  mock: { name: 'Mock agent', color: '#8fd08a' },
+  'claude-code': { name: 'Claude Code', color: '#ff9257' },
+  codex: { name: 'Codex', color: '#6cacff' },
+  gemini: { name: 'Gemini CLI', color: '#b39bff' },
+  cursor: { name: 'Grok Build', color: '#6fe0b4' },
+  mock: { name: 'Mock agent', color: '#8fdd80' },
 });
 /** @param {string | null} tool */
-export const agent = (tool) => AGENTS[tool ?? ''] ?? { name: 'Kitchen', color: '#e0a93a' };
+export const agent = (tool) => AGENTS[tool ?? ''] ?? { name: 'Kitchen', color: '#a8a8ab' };
 
 const WORDS = /** @type {Record<string, string>} */ ({ 'needs-you': 'Needs you', cooking: 'Cooking', 'back-burner': 'Back burner', done: 'Done' });
 /** @param {string} s */
