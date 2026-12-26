@@ -215,7 +215,7 @@ test('suggest, doctor, agents and disconnect', async () => {
     assert.match(ag.stdout, /● tester/);
     const dis = await s.run(['disconnect', 'tester']);
     assert.match(dis.stdout, /left the kitchen/);
-    assert.match((await s.run(['agents'])).stdout, /No agents on the board/);
+    assert.match((await s.run(['agents'])).stdout, /No agents connected yet/);
   } finally {
     await s.cleanup();
   }
