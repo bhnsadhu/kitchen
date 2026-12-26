@@ -16,8 +16,11 @@
   --blue: #6cacff;
   --orange: #ff9257;
   --edge: clamp(20px, 4.4vw, 72px);
-  --h2: clamp(36px, 4.7vw, 72px);
+  /* One scale: small, text, lead, h3, h2. The first screen's title goes by the ring. */
+  --small: 15px;
   --lead: clamp(17px, 1.35vw, 21px);
+  --h3: clamp(20px, 1.7vw, 25px);
+  --h2: clamp(36px, 4.7vw, 72px);
   /* Radius of the burner on the first screen. The camera reads it from the page. */
   --ring: min(24vw, 37.5svh, 460px);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -96,7 +99,7 @@ code {
   text-wrap: pretty;
 }
 .small {
-  font-size: 14px;
+  font-size: var(--small);
   line-height: 1.45;
   color: var(--soft);
   text-wrap: balance;
@@ -164,7 +167,7 @@ main,
 .bar nav {
   display: flex;
   gap: clamp(20px, 2.6vw, 38px);
-  font-size: 16px;
+  font-size: var(--small);
 }
 .bar nav a,
 .foot a {
@@ -200,7 +203,7 @@ main,
   min-width: 84px;
   height: 42px;
   padding: 0 18px;
-  font-size: 15px;
+  font-size: var(--small);
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.14s var(--ease), background 0.18s;
@@ -212,7 +215,7 @@ main,
   color: #000;
   height: 48px;
   padding: 0 24px;
-  font-size: 16px;
+  font-size: var(--small);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -220,6 +223,14 @@ main,
 }
 .command button:hover {
   background: #2a2a2d;
+}
+/* White on white wouldn't show, so the whole pill takes the outline. */
+.command button:focus-visible {
+  outline: none;
+}
+.command:has(button:focus-visible) {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
 }
 .button:hover {
   background: #dcdcdf;
@@ -280,6 +291,15 @@ main,
   width: calc(var(--ring) * 1.2);
   margin-top: calc(var(--ring) * 0.062);
   color: #c9c9cc;
+  text-wrap: balance;
+}
+/* The ring holds the title and the command. The note takes the corner. */
+.hero .small {
+  position: absolute;
+  left: var(--edge);
+  bottom: 30px;
+  max-width: 14em;
+  text-align: left;
 }
 
 /* Every agent */
@@ -322,12 +342,12 @@ main,
   gap: 18px;
 }
 .label {
-  font-size: 15px;
+  font-size: var(--small);
   line-height: 1.35;
 }
 .label strong {
   font-weight: 600;
-  font-size: 16px;
+  font-size: 17px;
 }
 .label span {
   display: block;
@@ -376,11 +396,8 @@ main,
 .lit .labels[data-at='all'] .in-all {
   display: block;
 }
-.lit .labels[data-at='back'] .label {
-  font-size: 16px;
-}
 .lit .labels[data-at='back'] .label strong {
-  font-size: 19px;
+  font-size: var(--lead);
 }
 
 /* Your turn */
@@ -415,7 +432,7 @@ main,
   margin-right: 8px;
 }
 .chat-text {
-  font-size: 20px;
+  font-size: var(--lead);
   line-height: 1.35;
   letter-spacing: -0.01em;
   min-height: 2.7em;
@@ -450,12 +467,11 @@ main,
 .order-now {
   display: grid;
   justify-items: center;
-  font-size: 18px;
   line-height: 1.35;
   color: var(--soft);
 }
 .order-now strong {
-  font-size: clamp(22px, 2vw, 30px);
+  font-size: var(--h3);
   font-weight: 600;
   letter-spacing: -0.03em;
   color: #fff;
@@ -507,7 +523,7 @@ main,
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: clamp(32px, 5vw, 88px);
-  padding: clamp(110px, 20svh, 220px) var(--edge) clamp(60px, 12svh, 140px);
+  padding: clamp(64px, 9svh, 110px) var(--edge) clamp(60px, 12svh, 140px);
 }
 .questions h2 {
   position: sticky;
@@ -520,16 +536,15 @@ main,
   gap: 44px;
 }
 .questions dt {
-  font-size: clamp(20px, 1.7vw, 25px);
+  font-size: var(--h3);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
   margin-bottom: 8px;
 }
 .questions dd {
-  font-size: 18px;
   color: #c9c9cc;
-  max-width: 36em;
+  max-width: 38em;
   text-wrap: pretty;
 }
 
@@ -548,8 +563,10 @@ main,
   justify-self: start;
   margin-top: 6px;
 }
+/* The ring may be wider than its column. The column stays put, so ring and words share a centre. */
 .heat .at-burner {
   position: relative;
+  grid-template-columns: minmax(0, 1fr);
 }
 .heat .at-burner .spot {
   width: calc(var(--r) * 3.48);
@@ -567,7 +584,7 @@ main,
 .kinds legend {
   padding: 0;
   margin-bottom: 12px;
-  font-size: 15px;
+  font-size: var(--small);
   color: var(--soft);
 }
 .kinds label {
@@ -581,7 +598,7 @@ main,
   display: block;
   padding: 9px 17px 10px;
   border-radius: 99px;
-  font-size: 15px;
+  font-size: var(--small);
   line-height: 1.3;
   background: var(--panel);
   color: var(--soft);
@@ -613,19 +630,20 @@ main,
 }
 .dial-count,
 .dial-name {
-  transition: opacity 0.2s, transform 0.5s var(--ease);
+  transition: opacity 0.2s, visibility 0.2s, transform 0.5s var(--ease);
 }
 .dial-count {
-  font-size: calc(var(--r) * 0.31);
+  font-size: calc(var(--r) * 0.28);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.045em;
 }
 .dial-name {
   opacity: 0;
+  visibility: hidden;
   transform: translateY(10px);
   color: var(--soft);
-  font-size: max(12px, calc(var(--r) * 0.09));
+  font-size: max(13px, calc(var(--r) * 0.088));
   line-height: 1.3;
 }
 .dial-name strong {
@@ -644,15 +662,17 @@ main,
 }
 .is-named .dial-count {
   opacity: 0;
+  visibility: hidden;
 }
 .is-named .dial-name {
   opacity: 1;
+  visibility: visible;
   transform: none;
   transition: opacity 0.4s 0.18s, transform 0.6s 0.18s var(--ease);
 }
 .dial-hour {
   color: var(--soft);
-  font-size: max(11px, calc(var(--r) * 0.075));
+  font-size: max(13px, calc(var(--r) * 0.077));
   line-height: 1;
   transform: translateY(calc(var(--r) * -0.79));
 }
@@ -671,7 +691,7 @@ main,
   justify-content: space-between;
   gap: 16px 48px;
   padding: 26px var(--edge) 34px;
-  font-size: 15px;
+  font-size: var(--small);
   color: var(--soft);
   background: #000;
 }
@@ -747,6 +767,11 @@ main,
     grid-row: 2;
     width: 100%;
   }
+  .hero .small {
+    position: static;
+    max-width: none;
+    text-align: inherit;
+  }
   .hero h1 {
     font-size: calc(var(--ring) * 0.29);
   }
@@ -759,8 +784,9 @@ main,
     padding-left: 18px;
     gap: 10px;
   }
+  /* The whole command, down to the narrowest phone. */
   .command code {
-    font-size: 14.5px;
+    font-size: min(var(--small), calc((100vw - 146px) / 16.3));
   }
   .command button {
     min-width: 72px;
@@ -782,7 +808,7 @@ main,
   }
   .count {
     margin-top: 8px;
-    font-size: 15px;
+    font-size: var(--small);
   }
   .back .pin {
     padding-block: 48px;
@@ -796,11 +822,8 @@ main,
   .order .pin {
     gap: 44px;
   }
-  .order-now strong {
-    font-size: 19px;
-  }
   .order-now {
-    font-size: 16px;
+    font-size: var(--small);
   }
   .ask .button {
     padding: 0 18px;
@@ -809,14 +832,8 @@ main,
     padding: 0 4px 0 16px;
   }
   .label,
-  .lit .labels[data-at='back'] .label {
-    font-size: 13px;
-  }
   .label strong {
     font-size: 14px;
-  }
-  .lit .labels[data-at='back'] .label strong {
-    font-size: 16px;
   }
   .label a {
     padding: 5px 15px 6px;
@@ -837,7 +854,7 @@ main,
   }
   .steps .note {
     grid-column: 2;
-    font-size: 15px;
+    font-size: var(--small);
   }
   .questions {
     grid-template-columns: minmax(0, 1fr);
@@ -854,6 +871,10 @@ main,
     gap: 0;
     padding-block: 40px 28px;
   }
+  /* Nothing comes after it, so it can be as tall as it needs. */
+  .lit .heat > .pin {
+    height: auto;
+  }
   .heat .say {
     gap: 14px;
   }
@@ -866,6 +887,36 @@ main,
   .kinds span {
     padding: 7px 13px 8px;
     font-size: 14px;
+  }
+}
+
+/* A tablet held upright has room for each question beside its answer. */
+@media (min-width: 640px) and (max-width: 899px) and (max-aspect-ratio: 5/4) {
+  .questions dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: 28px;
+  }
+  .questions h2,
+  .ask {
+    max-width: none;
+  }
+}
+
+/* A small dial has room for two of its four hours. */
+@media (max-width: 560px), (max-height: 560px) {
+  .dial-hour:nth-of-type(even) {
+    display: none;
+  }
+  .dial[data-shift='breakfast'] strong {
+    font-size: calc(var(--r) * 0.3);
+  }
+}
+
+/* A short window has a small ring. */
+@media (min-height: 561px) and (max-height: 780px) and (min-aspect-ratio: 5/4) {
+  .hero .lead {
+    font-size: 16px;
   }
 }
 
@@ -899,6 +950,16 @@ main,
   }
   .hero-do {
     margin-top: 20px;
+  }
+  .hero .small {
+    position: static;
+    max-width: none;
+    text-align: inherit;
+  }
+  /* Too short for two rows of burners and their names, so this one scrolls through. */
+  .lit .all {
+    --tall: 540px;
+    height: calc(var(--tall) + 40svh);
   }
   .all .pin {
     padding-top: 32px;

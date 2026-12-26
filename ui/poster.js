@@ -86,7 +86,7 @@ async function easel(heat) {
         const hand = ring.hand * SLOTS;
         c.globalAlpha = Math.min(1 - smooth((t - NAMED) / 0.22), smooth((t - DARK) / 0.2));
         const upTo = sum.reduce((a, m, i) => a + m * Math.min(1, Math.max(0, hand - i)), 0);
-        write(spell(hand >= SLOTS ? heat.total : upTo * 60_000), X, Y + 30, { size: 88, bold: true, align: 'center', tight: -0.045 });
+        write(spell(hand >= SLOTS ? heat.total : upTo * 60_000), X, Y + 28, { size: 80, bold: true, align: 'center', tight: -0.045 });
       }
       c.globalAlpha = named;
       const up = (1 - named) * 14;

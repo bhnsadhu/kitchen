@@ -124,6 +124,7 @@ test('the hottest half hour burns tallest and a few seconds do not burn at all',
 
 test('times read the way people write them', () => {
   assert.deepEqual([0, 59 * MIN, HOUR, 31 * HOUR + 12 * MIN].map(spell), ['0m', '59m', '1h', '31h 12m']);
+  assert.deepEqual([99 * HOUR + 59 * MIN, 100 * HOUR, 226 * HOUR + 31 * MIN].map(spell), ['99h 59m', '100h', '226h']);
   assert.deepEqual([0, 3, 24, 47].map((s) => plain(clock(s, 'en-US'))), ['12 AM', '1:30 AM', '12 PM', '11:30 PM']);
   assert.equal(clock(27, 'en-GB'), '13:30');
   assert.deepEqual([0, 12, 24, 36].map((s) => plain(quarter(s, 'en-US'))), ['12 AM', '6 AM', 'Noon', '6 PM']);

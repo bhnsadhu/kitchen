@@ -190,10 +190,11 @@ export function flamesOf(minutes) {
   return out;
 }
 
-/** "31h 12m" @param {number} ms */
+/** "31h 12m". Past a hundred hours nobody counts the minutes. @param {number} ms */
 export function spell(ms) {
   const m = Math.floor(ms / 60_000);
-  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
+  const h = Math.floor(m / 60);
+  return h ? `${h}h${m % 60 && h < 100 ? ` ${m % 60}m` : ''}` : `${m}m`;
 }
 
 /** The time a half hour starts, the way the reader's country writes it: "1 AM", "13:30". @param {number} slot @param {string} [locale] */

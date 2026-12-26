@@ -337,7 +337,7 @@ function measure() {
     const w = !tall.matches;
     c.pose = /** @type {Record<string, () => Pose>} */ ({
       hero: () => ({ x: at('mobile-app')[0], z: 0, unit: s.w / 2, sx: s.x, sy: s.y, pitch: (w ? 57 : 82) * RAD, yaw: 0, power: { 'mobile-app': 1 }, rest: 0 }),
-      all: () => ({ x: 0, z: w ? -1.9 : -3.25, unit: w ? Math.min(s.w / 16.6, (vh * 0.62) / 6.6) : Math.min(s.w / 6.5, s.h / 9.2), sx: s.x, sy: s.y, pitch: (w ? 37 : 50) * RAD, yaw: 0, power: { order: w ? 1 : 0 }, rest: 1, dial: 1 }),
+      all: () => ({ x: 0, z: w ? -1.9 : -3.25, unit: w ? Math.min(s.w / 16.6, s.h / 7.2) : Math.min(s.w / 6.5, s.h / 9.2), sx: s.x, sy: s.y, pitch: (w ? 37 : 50) * RAD, yaw: 0, power: { order: w ? 1 : 0 }, rest: 1, dial: 1 }),
       you: () => ({ x: at('billing')[0], z: 0, unit: s.w / 2, sx: s.x, sy: s.y, pitch: 50 * RAD, yaw: (w ? -15 : 0) * RAD, power: { billing: 1 }, rest: 0, dial: 1 }),
       back: () => ({ x: 0, z: w ? at('search')[1] : -6.7, unit: w ? Math.min(s.w / 11.4, vh * 0.15) : Math.min(s.w / 5.6, s.h / 7.4), sx: s.x, sy: s.y, pitch: 44 * RAD, ...(w ? {} : { places: TWO_BY_TWO }), yaw: 0, power: { 'landing-page': 1.15, search: 1.15, docs: 1.15, infra: 1.15 }, rest: 0, dial: 1 }),
       order: () => ({ x: at('order')[0], z: at('order')[1], unit: s.w / 2, sx: s.x, sy: s.y, pitch: 52 * RAD, yaw: (w ? 13 : 0) * RAD, power: { order: 1 }, rest: 0 }),
@@ -353,6 +353,8 @@ const ramp = (/** @type {number} */ from, /** @type {number} */ to, /** @type {n
   return x * x * (3 - 2 * x);
 };
 const ease = (/** @type {number} */ p) => p * p * p * (p * (6 * p - 15) + 10);
+/** How much of the way to the next chapter it takes for a chapter's words to go. */
+const CLEAR = 0.18;
 const mix = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ p) => a + (b - a) * p;
 
 /** How far a chapter has moved up the screen: pinned ones stand still, tall ones scroll. @param {typeof chapters[number]} c @param {boolean} last */
@@ -419,27 +421,31 @@ function draw(dt) {
   const { a, b, p } = where();
   const from = chapters[a].pose;
   const to = chapters[b].pose;
-  // The heat dial comes up with its own words, so the camera is already there.
+  // The questions are a plain page. The burner before them scrolls off with its own words, and
+  // the heat dial after them comes up with its own, so the camera has nothing to fly between.
+  const leaves = a !== b && chapters[b].name === 'dark';
   const rises = a !== b && chapters[b].name === 'heat';
-  const k = rises ? 1 : still.matches ? Math.round(p) : ease(p);
+  const k = leaves ? 0 : rises ? 1 : still.matches ? Math.round(p) : ease(p);
 
   // Light each burner the first time it comes into view.
   if (time > 0.25) flame('mobile-app').light();
   if (a > 0 || p > 0.25) board.forEach((c, i) => (a > 0 || p > 0.25 + i * 0.07) && flame(c.name).light());
   if (chapters[a].name === 'order' && a === b && !cooked && !still.matches) cook($('task').value.trim() || 'Add dark mode');
 
-  // Words step aside while the camera moves, so no sentence sits on a flame.
+  // Words step aside while the camera moves, so no sentence sits on a flame. Ones that belong
+  // above their burners wait until they've scrolled past them.
+  const flies = a !== b && !leaves && !rises && !still.matches;
   chapters.forEach((c, i) => {
     if (c.name === 'dark') return;
-    const seen = still.matches || (a === b && i === a) ? 1 : i === a ? 1 - ramp(0, 0.32, p) : i === b ? ramp(0.6, 0.94, p) : 0;
+    const late = c.name === 'all' || tall.matches ? 0.12 : 0;
+    const seen = !flies ? Number(still.matches || i === a || i === b) : i === a ? 1 - ramp(0, CLEAR, p) : i === b ? ramp(0.76 + late, 0.96 + late / 4, p) : 0;
     for (const w of c.words) if (w.style.opacity !== String(seen)) w.style.opacity = String(seen);
   });
 
-  // The questions are for reading: the stove is dark before they arrive.
-  const glow = still.matches ? k : chapters[b].name === 'dark' ? ramp(0, 0.4, p) : chapters[a].name === 'dark' ? ramp(0.35, 0.95, p) : k;
   const told = mix(from.dial ?? 0, to.dial ?? 0, k);
-  const heat = mix(from.heat ?? 0, to.heat ?? 0, glow);
-  if (heat > 0.3) turnDial(dt);
+  const heat = mix(from.heat ?? 0, to.heat ?? 0, k);
+  // The fire starts to run round once most of the dial is in view.
+  if (heat && (!rises || p > 0.6)) turnDial(dt);
   let bright = heat;
   const burners = [];
   for (const f of flames.values()) {
@@ -449,7 +455,7 @@ function draw(dt) {
     f.b.x = mix(p0[0], p1[0], k);
     f.b.z = mix(p0[1], p1[1], k);
     f.b.r = mix(p0[2], p1[2], k);
-    f.b.power = mix(from.power[f.name] ?? from.rest, to.power[f.name] ?? to.rest, glow);
+    f.b.power = mix(from.power[f.name] ?? from.rest, to.power[f.name] ?? to.rest, k);
     f.b.clock = mix(1, minutes.get(f.name) ?? 1, told);
     bright = Math.max(bright, f.b.power);
     if (f.b.power > 0.004) burners.push(f.b);
@@ -458,7 +464,9 @@ function draw(dt) {
 
   const unit = Math.exp(mix(Math.log(from.unit), Math.log(to.unit), k));
   const sx = mix(from.sx, to.sx, k);
-  const sy = rises ? to.sy + chapters[b].top - scrollY : mix(from.sy - slid(chapters[a], a === chapters.length - 1), to.sy, k);
+  // A burner sets off with its words, and the camera takes over once they're gone.
+  const along = flies ? Math.min(p, CLEAR) * hold : 0;
+  const sy = rises ? to.sy + chapters[b].top - scrollY : mix(from.sy - along - slid(chapters[a], leaves || a === chapters.length - 1), to.sy, k);
   draft.power *= Math.exp(-dt * 2.6);
   if (bright > 0.004) {
     stove.render({

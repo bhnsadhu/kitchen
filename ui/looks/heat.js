@@ -61,6 +61,8 @@ export function mountHeat(root, { toast }) {
     const r = Math.max(60, Math.min((w - 24) / 2 / 1.72, (tall - 8) / 2 / 1.72));
     place = { r, x: w / 2, y: tall / 2 };
     stage.style.setProperty('--r', `${r}px`);
+    // A small dial has room for two of its four hours.
+    stage.classList.toggle('is-small', r < 140);
     middle.style.top = `${place.y}px`;
     hours.forEach((el, i) => {
       const turn = (i / 4) * Math.PI * 2;
