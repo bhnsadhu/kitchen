@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Kitchen</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1 class="mark"><img src="/icon.svg" alt="" width="26" height="26" />Kitchen</h1>
+      <p class="counts" id="counts" role="status"></p>
+      <fieldset class="looks" id="looks"><legend class="sr">Look</legend></fieldset>
+    </header>
+    <main id="view"></main>
+    <form class="order" id="order"></form>
+    <div class="toast" id="toast" role="status"></div>
+    <dialog class="sheet" id="sheet" aria-labelledby="sheet-title"></dialog>
+    <noscript>Kitchen needs JavaScript to show your agents.</noscript>
+  </body>
+</html>

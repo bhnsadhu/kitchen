@@ -112,9 +112,12 @@ export function slugify(text) {
 
 const GITIGNORE = '# kitchen: run logs and local state stay on your machine\nruns/\nlocal/\n';
 
-/** @param {string} root project folder */
-export function openProject(root) {
-  const base = join(root, PROJECT_DIR);
+/**
+ * @param {string} root project folder
+ * @param {{ base?: string }} [o] base: where its records live, if not <root>/.kitchen
+ */
+export function openProject(root, o = {}) {
+  const base = o.base ?? join(root, PROJECT_DIR);
   const memDir = join(base, 'memory');
   const skillDir = join(base, 'skills');
   const pipeDir = join(base, 'pipelines');

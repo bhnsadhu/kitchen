@@ -30,6 +30,7 @@ import { syncContextFiles, syncSkillFolders } from './sync.js';
 import { usageSummary } from '../core/report.js';
 import { suggest } from '../core/catalog.js';
 import { DEFAULT_RELAY } from '../core/relay.js';
+import { createBoard, projectStore } from './board.js';
 
 /** @typedef {import('./app.js').App} App */
 /** @typedef {import('../core/relay.js').RelayEvent} RelayEvent */
@@ -41,6 +42,8 @@ export const DEFAULT_PORT = 4949;
 const MAX_BODY = 1_000_000;
 const MAX_TASK = 20_000;
 const CHECK_TTL_MS = 15_000;
+const BOARD_MS = 2000;
+const MAX_ORDERS = 4;
 
 const MIME = /** @type {Record<string, string>} */ ({
   '.html': 'text/html; charset=utf-8',
@@ -187,7 +190,7 @@ function optNumber(v, name, min, max) {
 
 /**
  * @param {App} initialApp
- * @param {{ token?: string, uiDir?: string, log?: (line: string) => void }} [opts]
+ * @param {{ token?: string, uiDir?: string, log?: (line: string) => void, board?: Omit<NonNullable<Parameters<typeof createBoard>[1]>, 'runs'> }} [opts]
  */
 export function createUiServer(initialApp, opts = {}) {
   const token = opts.token ?? randomBytes(24).toString('base64url');
@@ -199,8 +202,16 @@ export function createUiServer(initialApp, opts = {}) {
   let app = { ...initialApp, adapters: checks.adapters };
   /** @type {Set<Res>} */
   const clients = new Set();
-  /** @type {{ id: string | null, controller: AbortController, done: Promise<unknown> } | null} */
-  let active = null;
+  /**
+   * Orders running now. One per project, so two agents never edit the same files.
+   * @typedef {{ id: string | null, root: string, controller: AbortController, done: Promise<unknown>, run: RunRecord | null }} Order
+   */
+  /** @type {Set<Order>} */
+  const orders = new Set();
+  const board = createBoard(initialApp, { ...opts.board, runs: () => [...orders].flatMap((x) => (x.run ? [x.run] : [])) });
+  let lastBoard = '';
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let boardTimer = null;
   /** @type {Set<string>} */
   let allowedHosts = new Set();
   // Cookies are shared across ports on one host, so each dashboard gets its own name.
@@ -214,6 +225,28 @@ export function createUiServer(initialApp, opts = {}) {
     const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const res of clients) res.write(frame);
   };
+
+  /** While a dashboard is open, look again every couple of seconds and send changes. */
+  const watchBoard = async () => {
+    boardTimer = null;
+    if (clients.size === 0) return;
+    try {
+      const data = await board.snapshot();
+      const text = JSON.stringify(data);
+      if (text !== lastBoard) {
+        lastBoard = text;
+        broadcast('board', data);
+      }
+    } catch (err) {
+      log(`board error: ${/** @type {Error} */ (err)?.stack ?? err}`);
+    }
+    if (clients.size > 0 && !boardTimer) {
+      boardTimer = setTimeout(watchBoard, BOARD_MS);
+      boardTimer.unref();
+    }
+  };
+
+  const firstOrder = () => [...orders].find((x) => x.id)?.id ?? null;
 
   /** @param {RelayEvent} e */
   const relayEvent = (e) => {
@@ -309,8 +342,12 @@ export function createUiServer(initialApp, opts = {}) {
         connection: 'keep-alive',
         'x-content-type-options': 'nosniff',
       });
-      res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ activeRun: active?.id ?? null })}\n\n`);
+      res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ activeRun: firstOrder() })}\n\n`);
       clients.add(res);
+      if (!boardTimer) {
+        boardTimer = setTimeout(watchBoard, BOARD_MS);
+        boardTimer.unref();
+      }
       const beat = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
       req.on('close', () => {
         clearInterval(beat);
@@ -319,7 +356,15 @@ export function createUiServer(initialApp, opts = {}) {
       return;
     }
 
-    if (resource === 'status' && method === 'GET') return sendJson(res, 200, { ...(await statusSnapshot(app)), activeRun: active?.id ?? null });
+    if (resource === 'status' && method === 'GET') return sendJson(res, 200, { ...(await statusSnapshot(app)), activeRun: firstOrder() });
+
+    if (resource === 'board') {
+      if (method === 'GET' && !id) return sendJson(res, 200, await board.snapshot());
+      if (method === 'GET' && id) return sendJson(res, 200, await board.detail(id));
+      if (method === 'POST' && id && action === 'open') return sendJson(res, 200, await board.open(id));
+      if (method === 'POST' && id && action === 'clear') return sendJson(res, 200, await board.clear(id));
+      if (method === 'POST' && id && action === 'restore') return sendJson(res, 200, await board.restore(id));
+    }
 
     if (resource === 'init' && method === 'POST') {
       assertProjectFolder(app.cwd, app.env);
@@ -370,8 +415,9 @@ export function createUiServer(initialApp, opts = {}) {
         return sendJson(res, 200, run);
       }
       if (method === 'POST' && id && action === 'cancel') {
-        if (!active || active.id !== id) throw new HttpError(409, 'That run is not running.');
-        active.controller.abort();
+        const order = [...orders].find((x) => x.id === id);
+        if (!order) throw new HttpError(409, 'That run is not running.');
+        order.controller.abort();
         return sendJson(res, 202, { cancelling: id });
       }
       if (method === 'POST' && !id) return startRunFromApi(req, res);
@@ -437,22 +483,30 @@ export function createUiServer(initialApp, opts = {}) {
     const body = await readJson(req);
     const task = optString(body.task, 'task', MAX_TASK)?.trim();
     if (!task) throw new HttpError(400, 'Describe the task for your agents.');
-    if (active) throw new HttpError(409, 'A relay is already running. Wait for it or cancel it first.', { activeRun: active.id });
+    const target = optString(body.project, 'project', 1000);
+    if (target && !board.hasProject(target)) throw new HttpError(400, 'Pick a project from the list.');
+    /** @type {App} */
+    const at = target ? { ...app, cwd: target, root: target, project: projectStore(app.home.home, target) } : app;
+    const root = at.root ?? '';
+    const busy = [...orders].find((x) => x.root === root);
+    if (busy) throw new HttpError(409, 'Kitchen is already cooking in this project. Wait for it or stop it first.', { activeRun: busy.id });
+    if (orders.size >= MAX_ORDERS) throw new HttpError(409, `Kitchen runs up to ${MAX_ORDERS} orders at once. Wait for one to finish.`);
     const dryRun = optBool(body.dryRun, 'dryRun') ?? false;
     // Claim the slot before any await, so two quick requests can't both start.
     const controller = new AbortController();
-    const current = { id: /** @type {string | null} */ (null), controller, done: /** @type {Promise<unknown>} */ (Promise.resolve()) };
-    if (!dryRun) active = current;
+    /** @type {Order} */
+    const current = { id: null, root, controller, done: Promise.resolve(), run: null };
+    if (!dryRun) orders.add(current);
     const release = () => {
-      if (active === current) active = null;
+      orders.delete(current);
     };
     /** @type {Parameters<typeof startRun>[1]} */
     let options;
     try {
       const connections = await app.home.loadConnections();
-      const steps = await chooseSteps(app, { pipeline: optString(body.pipeline, 'pipeline', 80), steps: optString(body.steps, 'steps', 500) }, connections);
+      const steps = await chooseSteps(at, { pipeline: optString(body.pipeline, 'pipeline', 80), steps: optString(body.steps, 'steps', 500) }, connections);
       if (!dryRun && stepsEdit(steps) && body.confirmEdits !== true) {
-        throw new HttpError(409, `Agents will edit files in ${app.root}. Confirm to start.`, { code: 'confirm-edits', root: app.root });
+        throw new HttpError(409, `Agents will edit files in ${root}. Confirm to start.`, { code: 'confirm-edits', root });
       }
       options = {
         task,
@@ -465,17 +519,18 @@ export function createUiServer(initialApp, opts = {}) {
       release();
       throw err;
     }
-    if (dryRun) return sendJson(res, 200, await startRun(app, options));
+    if (dryRun) return sendJson(res, 200, await startRun(at, options));
 
     /** @type {(id: string) => void} */
     let onStarted = () => {};
     const started = new Promise((resolveStart) => (onStarted = resolveStart));
     /** @type {RelayEvent | null} */
     let ended = null;
-    current.done = startRun(app, {
+    current.done = startRun(at, {
       ...options,
       signal: controller.signal,
       onEvent: (e) => {
+        current.run = e.run;
         if (e.type === 'run:start') {
           current.id = e.run.id;
           onStarted(e.run.id);
@@ -577,14 +632,15 @@ export function createUiServer(initialApp, opts = {}) {
       });
     },
     async close() {
-      active?.controller.abort();
-      await active?.done.catch(() => {});
+      if (boardTimer) clearTimeout(boardTimer);
+      for (const x of orders) x.controller.abort();
+      await Promise.all([...orders].map((x) => x.done.catch(() => {})));
       for (const res of clients) res.end();
       clients.clear();
       await new Promise((r) => server.close(() => r(undefined)));
     },
     get activeRun() {
-      return active?.id ?? null;
+      return firstOrder();
     },
   };
 }
