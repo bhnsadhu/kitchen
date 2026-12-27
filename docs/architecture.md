@@ -62,7 +62,7 @@ test/           node:test suites; fake CLIs in test/fixtures/bin
 
 ## The board
 
-Every two seconds, while the page is open, Kitchen looks at the end of each log that changed and sorts the chats:
+Every two seconds, while the page is open, Kitchen looks at the end of each log that changed and sorts the chats. When a task moves to its next agent, it looks right away.
 
 | State | When |
 | --- | --- |
@@ -79,7 +79,7 @@ On a Mac, `kitchen` also puts its icon in the menu bar for as long as it runs. O
 
 It's drawn by a script macOS runs with its own `osascript`, so there is nothing to build, sign or install. Kitchen sends it one line of JSON when something changes, and gets back the id of what was clicked. The script exits when that pipe closes, so it can't outlive Kitchen.
 
-With only the icon to keep up, Kitchen looks every 5 seconds instead of 2 and doesn't ask git anything. On an M3 MacBook Air with 40 chats that is about 0.35% of a CPU core and 235 MB for both. Long logs are read from the end, a few at a time, which is what keeps it there. The icon only shows when Kitchen was started in a terminal on that Mac, so not over SSH, and `--no-menu-bar` turns it off.
+With only the icon to keep up, Kitchen looks every 5 seconds instead of 2 and doesn't ask git anything. On an M3 MacBook Air with 41 chats, Kitchen then takes less than 1% of a CPU core and up to 190 MB, and the icon another 40 MB. Long logs are read from the end, a few at a time, which is what keeps it there. The icon only shows when Kitchen was started in a terminal on that Mac, so not over SSH, and `--no-menu-bar` turns it off.
 
 ## When your agents cook
 
