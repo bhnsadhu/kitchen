@@ -57,7 +57,7 @@
 
 /* Nobody at work */
 .quiet { padding: clamp(24px, 6vh, 64px) var(--edge-x); }
-.quiet h2 { font-size: clamp(40px, 9vw, 132px); font-weight: 800; line-height: 0.92; letter-spacing: -0.045em; color: #3a3a3e; }
+.quiet h2 { font-size: clamp(40px, 9vw, 132px); font-weight: 800; line-height: 0.92; letter-spacing: -0.045em; color: #6b6b72; }
 .quiet p { margin-top: 18px; max-width: 34em; color: var(--soft); }
 
 @media (max-width: 1080px) { .lists { grid-template-columns: minmax(0, 1fr); } }

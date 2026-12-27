@@ -37,6 +37,19 @@ test('what you rub out gets written again', () => {
   assert.equal(written(l), all);
 });
 
+test('filling in the rest leaves what is written alone', () => {
+  const l = new Letters(K, COLS, 40);
+  l.add(1, 30);
+  run(l, 0.1);
+  const before = [...l.char].filter((_, i) => l.on[i]);
+  assert.ok(before.length > 0 && l.holes > 0);
+  const were = [...l.on];
+  l.fill();
+  assert.equal(written(l), all);
+  assert.equal(l.holes, 0);
+  assert.deepEqual([...l.char].filter((_, i) => were[i]), before);
+});
+
 test('a cursor leaves its colour behind, and it cools', () => {
   const l = new Letters(K, COLS, 40);
   l.add(3, 30);

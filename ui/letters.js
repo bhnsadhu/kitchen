@@ -89,10 +89,10 @@ export class Letters {
     this.taken.fill(0);
   }
 
-  /** Everything written at once, and cold. */
+  /** Whatever is missing, written at once, and cold. */
   fill() {
     for (let i = 0; i < this.ink.length; i++) {
-      if (!this.ink[i]) continue;
+      if (!this.ink[i] || this.on[i]) continue;
       this.on[i] = 1;
       this.char[i] = (Math.floor(i / this.cols) * 977 + (i % this.cols)) % this.length;
       this.changed.add(i);
@@ -354,7 +354,7 @@ function trace(el, box, dense) {
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
 
 /** @typedef {ReturnType<typeof write>} Writing */
-/** @type {Set<{ seen: boolean, busy: boolean, fps: number, tick: (dt: number) => void }>} */
+/** @type {Set<{ seen: boolean, busy: boolean, fps: number, tick: (dt: number) => void, finish: () => void }>} */
 const all = new Set();
 let waiting = false;
 let held = false;
@@ -380,10 +380,11 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
   last = 0;
   wake();
 });
-/** Stop all the typing on the page, or go on with it. @param {boolean} on */
+/** Stop all the typing on the page, or go on with it. Words nobody has seen yet get finished first. @param {boolean} on */
 export function hold(on) {
   held = on;
   last = 0;
+  if (on) for (const w of all) w.finish();
   wake();
 }
 
@@ -438,8 +439,8 @@ export function write(el, { text, tints, ink = '#ffffff', speed = 40, fps = 60, 
     if (still.matches) letters.fill();
     else {
       letters.add(tints.length, speed);
-      // The window changed size. Nobody wants to see it typed again for that.
-      if (before && !fresh && before.holes < before.on.length * 0.02) letters.fill();
+      // Nobody types while it's paused. And when only the window changed size, nobody wants to see it all typed again.
+      if (held || (before && !fresh && before.holes < before.on.length * 0.02)) letters.fill();
     }
     box = { x: left - at.left, y: top - at.top, w: (cols * w) / dense, h: (rows * h) / dense };
     Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
@@ -458,6 +459,10 @@ export function write(el, { text, tints, ink = '#ffffff', speed = 40, fps = 60, 
     tick(dt) {
       if (!letters) return;
       me.busy = letters.step(dt);
+      sheet.draw();
+    },
+    finish() {
+      letters?.fill();
       sheet.draw();
     },
     /** New words, new text or new colours. Writes them from nothing. @param {{ text?: string, tints?: string[], ink?: string | null }} [o] */

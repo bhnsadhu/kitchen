@@ -140,7 +140,7 @@ h1 b { display: inline-block; }
 .when-poster :is(canvas, img) { display: block; width: 100%; height: auto; }
 .habits { border: 0; padding: 0; min-width: 0; }
 .habits legend { padding: 0 0 14px; color: var(--soft); }
-.habits label { position: relative; display: block; width: fit-content; cursor: pointer; font-size: clamp(30px, 3.5vw, 66px); font-weight: 700; line-height: 1.12; letter-spacing: -0.038em; color: #4c4c51; }
+.habits label { position: relative; display: block; width: fit-content; cursor: pointer; font-size: clamp(30px, 3.5vw, 66px); font-weight: 700; line-height: 1.12; letter-spacing: -0.038em; color: #6b6b72; }
 .habits label:hover { color: var(--soft); }
 .habits label:has(input:checked) { color: #fff; }
 .habits input { position: absolute; opacity: 0; }
@@ -210,5 +210,8 @@ dd code { font: 500 0.94em var(--mono); color: #fff; }
 }
 /* No scripts: nothing here to press, and the words are already written. */
 @media (scripting: none) { .command button, .give { display: none; } .command code { padding-block: 22px; } .steps { margin-top: 20px; } }
+/* Paused */
+.is-held *, .is-held ::before, .is-held ::after { animation-play-state: paused !important; }
+.is-held .caret { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

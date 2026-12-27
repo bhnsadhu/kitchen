@@ -146,7 +146,7 @@ function ask(c) {
   if (!c.ask) return;
   clearTimeout(again);
   asker = c;
-  stop(c, Date.now());
+  if (!c.waitingOn) stop(c, Date.now());
   refresh();
   word?.destroy();
   word = null;
