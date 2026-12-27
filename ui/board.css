@@ -61,6 +61,8 @@
 .quiet p { margin-top: 18px; max-width: 34em; color: var(--soft); }
 
 @media (max-width: 1080px) { .lists { grid-template-columns: minmax(0, 1fr); } }
+/* Next to its button there's room for the question or for the title, not for both. */
+@media (min-width: 761px) and (max-width: 1200px) { .row[data-state='needs-you'] .row-title { display: none; } }
 @media (max-width: 760px) {
   .row { flex: none; }
   .row-open { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-block: 18px 20px; }

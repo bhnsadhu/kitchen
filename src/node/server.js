@@ -46,6 +46,8 @@ const CHECK_TTL_MS = 15_000;
 const BOARD_MS = 2000;
 /** With no page open, the menu bar can be a little behind. */
 const MENU_BAR_MS = 5000;
+/** A task just moved on, so look again now. */
+const SOON_MS = 60;
 const AT_ONCE = 4;
 
 const MIME = /** @type {Record<string, string>} */ ({
@@ -266,6 +268,7 @@ export function createUiServer(initialApp, opts = {}) {
       return;
     }
     broadcast(e.type, { runId: e.run.id, stepId: e.step?.id ?? null, run: compactRun(e.run) });
+    if (clients.size > 0 || watchers.size > 0) lookIn(SOON_MS);
   };
 
   /**

@@ -208,6 +208,18 @@ test('runs stream progress and finish with usage', async () => {
   assert.equal(runs.json[0].id, started.json.id);
 });
 
+test('the board hears about a task’s next step at once, not at the next look', async () => {
+  let heard = 0;
+  const events = listen((event, data) => {
+    if (event === 'board' && data.cards.some((/** @type {any} */ c) => c.kind === 'task' && c.state === 'cooking' && c.tool === 'mock')) heard++;
+    return event === 'run:end';
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await call('POST', '/api/runs', { body: { task: 'Add a header', confirmEdits: true } })).status, 202);
+  await events;
+  assert.ok(heard > 0, 'the page saw the agent at work before the task was over');
+});
+
 test('a running relay can be cancelled', async () => {
   const events = listen((event) => event === 'run:end');
   await new Promise((r) => setTimeout(r, 50));

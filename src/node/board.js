@@ -165,7 +165,7 @@ export function createBoard(app, o = {}) {
       path: run.cwd,
       state: /** @type {import('../core/board.js').BoardState} */ (active ? 'cooking' : ok ? 'done' : 'unfinished'),
       reason: active ? 'working' : ok ? 'finished' : run.status === 'cancelled' ? 'interrupted' : run.status === 'running' ? 'stopped' : 'failed',
-      line: active ? (DOING[step?.role ?? ''] ?? 'Working') : ok ? clean(run.steps.at(-1)?.output ?? '', 180) : failed ? clean(failed, 180) : 'Stopped before it finished.',
+      line: active ? (step?.status === 'pending' ? 'Getting started' : DOING[step?.role ?? ''] ?? 'Working') : ok ? clean(run.steps.at(-1)?.output ?? '', 180) : failed ? clean(failed, 180) : 'Stopped before it finished.',
       steps: run.steps.map((s) => ({ role: s.role, tool: s.provider, status: s.status })),
       startedAt: Date.parse(run.startedAt) || at,
       turnStartedAt: Date.parse(run.startedAt) || at,

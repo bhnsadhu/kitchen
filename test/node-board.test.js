@@ -135,6 +135,22 @@ test('tasks leave a repo untouched unless it already uses Kitchen', async (t) =>
   assert.equal(projectStore(home, repo).base, join(repo, '.kitchen'));
 });
 
+test('a task says who is on it, and that nobody is until someone starts', async (t) => {
+  const { dir, home, repo } = await setup(t, () => []);
+  const step = (/** @type {string} */ role) => /** @type {any} */ ({ id: role, role, status: 'pending', provider: null, startedAt: null, finishedAt: null, output: '', error: null });
+  const run = /** @type {any} */ ({ id: 'r1', task: 'Add a dark mode', cwd: repo, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, steps: [step('plan'), step('build')] });
+  const none = async () => ({ found: false, sessions: [] });
+  const board = createBoard(openApp({ cwd: dir, env: { HOME: dir, PATH: process.env.PATH, KITCHEN_HOME: home } }), { scan: { claude: none, codex: none }, runs: () => [run] });
+  const card = async () => { const [c] = (await board.snapshot()).cards; return [c.state, c.tool, c.line]; };
+  assert.deepEqual(await card(), ['cooking', 'kitchen', 'Getting started']);
+  Object.assign(run.steps[0], { status: 'running', provider: 'claude-code' });
+  assert.deepEqual(await card(), ['cooking', 'claude-code', 'Planning']);
+  run.steps[0].status = 'ok';
+  assert.deepEqual(await card(), ['cooking', 'claude-code', 'Planning'], 'between two steps nothing jumps');
+  Object.assign(run.steps[1], { status: 'running', provider: 'codex' });
+  assert.deepEqual(await card(), ['cooking', 'codex', 'Building']);
+});
+
 test('the heat counts real chats, but not ones in temp folders', async (t) => {
   const { dir, board, repo } = await setup(t, () => []);
   const now = Date.now();
