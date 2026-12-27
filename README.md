@@ -30,7 +30,7 @@ Claude Code and Codex each list only their own chats. No single place says who i
 
 On a Mac it's in the menu bar too: a bar for each agent cooking, and a number when that many need you. The same facts come as text from `kitchen status` and `kitchen heat`, and agents can ask each other for a second opinion through [MCP](docs/mcp.md).
 
-<img src="site/poster.png" width="400" alt="A Heat poster made from example data. It says My agents cook at night in letters made of code, above a grid of 30 days by 48 half hours, orange for Claude Code and green for Codex. Below: 223 hours cooked in 30 days, 12:30 AM as the busiest half hour, 5 cooking at the same time.">
+<img src="site/poster.png" width="400" alt="A Heat poster made from example data. It says My agents cook at night in letters made of code, above a grid of 30 days by 48 half hours, orange for Claude Code and green for Codex. Below: 221 hours cooked in 30 days, 12:30 AM as the busiest half hour, 5 cooking at the same time.">
 
 ## Product decisions
 
