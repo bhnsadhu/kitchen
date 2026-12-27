@@ -351,6 +351,7 @@ function trace(el, box, dense) {
 
 // ── on a page ─────────────────────────────────────────────────────────────────
 
+/** @type {MediaQueryList | { matches: boolean, addEventListener?: undefined, removeEventListener?: undefined }} */
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
 
 /** @typedef {ReturnType<typeof write>} Writing */

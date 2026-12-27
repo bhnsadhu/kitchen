@@ -43,7 +43,7 @@ export function openMenuBar({ pick, command = ['/usr/bin/osascript', ['-l', 'Jav
   child.stdin.on('error', gone);
   createInterface({ input: child.stdout }).on('line', (id) => open && pick(id));
   return {
-    /** @param {NonNullable<typeof board>} next */
+    /** @param {Parameters<typeof menuBar>[0]} next */
     show(next) {
       board = next;
       send();

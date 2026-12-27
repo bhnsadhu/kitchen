@@ -56,7 +56,7 @@
 [data-state='done'] .item-cursor { border: 0; height: 3px; align-self: end; margin-bottom: 11px; background: var(--agent); opacity: 0.75; }
 
 /* Nobody at work */
-.quiet { padding: clamp(24px, 6vh, 64px) var(--edge-x); }
+.quiet { padding: clamp(24px, 6vh, 64px) var(--edge-x, var(--edge)); }
 .quiet h2 { font-size: clamp(40px, 9vw, 132px); font-weight: 800; line-height: 0.92; letter-spacing: -0.045em; color: #6b6b72; }
 .quiet p { margin-top: 18px; max-width: 34em; color: var(--soft); }
 

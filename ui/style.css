@@ -130,6 +130,7 @@ ul, ol { list-style: none; padding: 0; }
   .heat { flex-direction: column; height: auto; gap: 8px; padding-bottom: 32px; overflow-x: hidden; }
   .heat-stage { height: auto; order: 2; --out: calc((5.926vw - var(--edge)) / 0.8815); margin-inline: calc(var(--out) * -1); }
   .heat canvas { width: 100%; height: auto; margin: 0; }
+  .heat-stage .quiet { margin-inline: var(--out); }
   .heat-side { display: contents; }
   .heat-side > * { margin-inline: var(--edge); }
   .heat-range { order: 1; }
