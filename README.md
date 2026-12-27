@@ -61,7 +61,7 @@ flowchart TD
   end
   subgraph task["Given a task"]
     direction LR
-    plan["Plan<br/>Claude Code"] -- "handoff" --> build["Build<br/>Codex"] -- "handoff and diff" --> review["Review<br/>Claude Code"]
+    plan["Plan it<br/>Claude Code"] --> build["Build the plan<br/>Codex"] --> review["Review the diff<br/>Claude Code"]
   end
   disk -- "read only" --> kitchen
   kitchen -- "when something changed" --> look
