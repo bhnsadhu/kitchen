@@ -27,6 +27,8 @@ const GIT_TTL_MS = 20_000;
 /** Claude Code clears its logs after 30 days, so there's no looking further back. */
 const HEAT_DAYS = 30;
 const RELAY_MARK = '# Kitchen relay:';
+/** A chat's or an order's id, like claude-code:1234. */
+export const CARD_ID = /^[a-z-]+:[\w.-]+$/i;
 /** What an order's agent is busy with, by role. @type {Record<string, string>} */
 const DOING = { plan: 'Planning', build: 'Building', review: 'Reviewing', fix: 'Fixing', ask: 'Answering' };
 
@@ -95,7 +97,7 @@ export function createBoard(app, o = {}) {
   /** @type {Parameters<typeof claudeWork>[0]['cache']} */
   const watched = new Map();
   /** @type {Map<string, { at: number, value: ReturnType<typeof gitState> }>} */
-  const git = new Map();
+  const gitStates = new Map();
   /** @type {Map<string, FoundSession>} */
   let known = new Map();
   /** @type {Set<string>} */
@@ -120,10 +122,10 @@ export function createBoard(app, o = {}) {
 
   /** @param {string} root */
   const gitOf = (root) => {
-    const hit = git.get(root);
+    const hit = gitStates.get(root);
     if (hit && Date.now() - hit.at < GIT_TTL_MS) return hit.value;
     const value = gitState(root);
-    git.set(root, { at: Date.now(), value });
+    gitStates.set(root, { at: Date.now(), value });
     return value;
   };
 
@@ -174,7 +176,8 @@ export function createBoard(app, o = {}) {
     };
   };
 
-  async function snapshot() {
+  /** @param {{ git?: boolean }} [o]  without git is quicker, for when nobody sees it */
+  async function snapshot({ git = true } = {}) {
     const now = Date.now();
     const since = now - LOOK_BACK_MS;
     const [claude, codex, cleared] = await Promise.all([
@@ -182,7 +185,8 @@ export function createBoard(app, o = {}) {
       scan.codex({ env: app.env, since, cache }),
       loadCleared(),
     ]);
-    known = new Map();
+    /** @type {typeof known} */
+    const next = new Map();
     const cards = [];
     let hidden = 0;
     /** @type {Map<string, number>} */
@@ -204,7 +208,7 @@ export function createBoard(app, o = {}) {
       const root = gone ? dir : rootOf(dir);
       if (!gone && root !== userHome) roots.set(root, Math.max(roots.get(root) ?? 0, s.updatedAt));
       const id = `${s.tool}:${s.sessionId}`;
-      known.set(id, s);
+      next.set(id, s);
       if ((cleared[id] ?? 0) >= s.updatedAt && state !== 'cooking') continue;
       const line = state === 'cooking' ? s.doing || 'Getting started' : reason === 'limit' ? s.limit ?? '' : s.lastText;
       cards.push({
@@ -224,7 +228,7 @@ export function createBoard(app, o = {}) {
         updatedAt: state === 'cooking' ? s.turnStartedAt ?? s.startedAt : s.updatedAt,
         app: s.app,
         folderGone: gone,
-        git: gone || root === userHome ? null : await gitOf(root),
+        git: !git || gone || root === userHome ? null : await gitOf(root),
       });
     }
     const live = o.runs?.() ?? [];
@@ -238,6 +242,8 @@ export function createBoard(app, o = {}) {
     }
     const projects = await projectList(roots);
     projectPaths = new Set(projects.map((p) => p.path));
+    // Only now: a click during a look still finds its chat.
+    known = next;
     const sorted = sortCards(cards);
     return { counts: countStates(sorted), cards: sorted, projects, hidden, sources: { claude: claude.found, codex: codex.found } };
   }
@@ -331,7 +337,7 @@ export function createBoard(app, o = {}) {
 
     /** Take a card off the board. It comes back if the chat gets a new message. @param {string} id */
     async clear(id) {
-      if (!/^[a-z-]+:[\w.-]+$/i.test(id)) throw new UserError('That is not a card on the board.');
+      if (!CARD_ID.test(id)) throw new UserError('That is not a card on the board.');
       const cleared = await loadCleared();
       const cutoff = Date.now() - LOOK_BACK_MS;
       const kept = Object.fromEntries(Object.entries(cleared).filter(([, at]) => at > cutoff));

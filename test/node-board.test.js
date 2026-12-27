@@ -63,6 +63,30 @@ test('temp folders, old finished chats and Kitchen’s own relay chats stay off 
   assert.equal(s.hidden, 3);
 });
 
+test('a chat can be opened while the board is looking again', async (t) => {
+  const { board, home, found, launched } = await setup(t, (home) => [chat({ startDir: join(home, 'code/app'), dir: join(home, 'code/app') })]);
+  await board.snapshot();
+  // A project it hasn't seen comes first, so this look has to wait for git.
+  const other = join(home, 'code', 'other');
+  await mkdir(other);
+  execFileSync('git', ['init', '-q'], { cwd: other });
+  found.unshift(chat({ sessionId: ID.replace('1', '9'), startDir: other, dir: other }));
+  let looking = true;
+  const look = board.snapshot().finally(() => (looking = false));
+  while (looking) {
+    await board.open(`claude-code:${ID}`);
+    await new Promise((r) => setTimeout(r, 1));
+  }
+  assert.equal((await look).cards.length, 2);
+  assert.ok(launched.length > 0);
+});
+
+test('git is only asked when someone sees the answer', async (t) => {
+  const { board } = await setup(t, (home) => [chat({ startDir: join(home, 'code/app'), dir: join(home, 'code/app') })]);
+  assert.equal((await board.snapshot({ git: false })).cards[0].git, null);
+  assert.equal((await board.snapshot()).cards[0].git?.branch, 'main');
+});
+
 test('clear hides a card until the chat moves again, and undo brings it back', async (t) => {
   const { board, home, found } = await setup(t, (home) => [chat({ startDir: join(home, 'code/app'), dir: join(home, 'code/app') })]);
   const id = `claude-code:${ID}`;

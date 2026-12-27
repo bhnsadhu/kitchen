@@ -1,5 +1,5 @@
 // @ts-check
-import { h, agent, ago, api, gitNote, reasonWord, stateWord } from './kit.js';
+import { h, agent, ago, api, countWords, gitNote, reasonWord, stateWord } from './kit.js';
 import { mountStove } from './looks/stove.js';
 import { mountBoard } from './looks/board.js';
 import { mountHeat } from './looks/heat.js';
@@ -50,11 +50,9 @@ for (const [id, { name }] of Object.entries(LOOKS)) $('looks').append(h('label',
 /** @param {any} next */
 function take(next) {
   data = next;
-  const c = data.counts;
-  $('counts').replaceChildren(
-    ...[c['needs-you'] ? h('span', { 'data-state': 'needs-you' }, `${c['needs-you']} need${c['needs-you'] === 1 ? 's' : ''} you`) : null, h('span', { 'data-state': 'cooking' }, c.cooking ? `${c.cooking} cooking` : 'Nothing cooking'), c['back-burner'] ? h('span', {}, `${c['back-burner']} on the back burner`) : null].filter((x) => x !== null),
-  );
-  document.title = c['needs-you'] ? `(${c['needs-you']}) Kitchen` : 'Kitchen';
+  const waiting = data.counts['needs-you'];
+  $('counts').replaceChildren(...Object.entries(countWords(data.counts)).filter(([, words]) => words).map(([state, words]) => h('span', { 'data-state': state }, words)));
+  document.title = waiting ? `(${waiting}) Kitchen` : 'Kitchen';
   view?.update(data);
   fillProjects();
   if (openId && !data.cards.some((/** @type {any} */ x) => x.id === openId)) $('sheet').close();
@@ -223,7 +221,16 @@ function confirmEdits(where) {
 // ── go ────────────────────────────────────────────────────────────────────────
 
 showLook();
-api('GET', 'board').then(take, oops);
+api('GET', 'board').then((d) => {
+  take(d);
+  // The menu bar opens the page on one chat: /#claude-code:1234
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (!id) return;
+  history.replaceState(null, '', '/');
+  const card = d.cards.find((/** @type {any} */ c) => c.id === id);
+  if (card) showCard(card);
+  else toast('That chat is no longer on the board.');
+}).catch(oops);
 loadStatus().catch(oops);
 const events = new EventSource('/api/events');
 events.addEventListener('board', (e) => take(JSON.parse(e.data)));

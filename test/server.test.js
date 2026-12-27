@@ -131,6 +131,21 @@ test('the terminal link trades the token for a strict, http-only cookie', async 
   assert.match(String(page.headers['content-security-policy']), /frame-ancestors 'none'/);
 });
 
+test('a link can open the page on one chat, and nowhere else', async () => {
+  const to = async (/** @type {string} */ card) => (await call('GET', `/?t=${TOKEN}&card=${encodeURIComponent(card)}`, { auth: false })).headers.location;
+  assert.equal(await to('claude-code:11111111-2222'), '/#claude-code:11111111-2222');
+  for (const bad of ['//evil.example', 'https://evil.example/', 'claude-code:a\r\nset-cookie: x=1', '']) assert.equal(await to(bad), '/', bad);
+  assert.equal((await call('GET', '/?t=wrong&card=claude-code:1', { auth: false })).status, 401);
+});
+
+test('the menu bar hears about the board with no page open', async () => {
+  const env = { ...process.env, KITCHEN_HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'claude'), CODEX_HOME: join(dir, 'codex') };
+  const quiet = createUiServer(openApp({ cwd: join(dir, 'project'), env }));
+  const data = await new Promise((resolve) => quiet.watch(resolve));
+  assert.deepEqual(Object.keys(data.counts), ['needs-you', 'cooking', 'back-burner', 'done']);
+  await quiet.close();
+});
+
 test('changes from other sites are refused', async () => {
   const body = { title: 'x', body: 'y' };
   assert.equal((await call('POST', '/api/memory', { body, headers: { origin: 'http://evil.example' } })).status, 403);

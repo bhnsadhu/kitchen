@@ -62,6 +62,7 @@ const OPTIONS = /** @type {const} */ ({
   output: { type: 'boolean' },
   port: { type: 'string' },
   'no-open': { type: 'boolean' },
+  'no-menu-bar': { type: 'boolean' },
   fast: { type: 'boolean' },
 });
 
@@ -93,6 +94,15 @@ const HELP = () => `${MARK} ${c.bold('kitchen')}  see every coding agent on your
 `;
 
 const COMMAND_HELP = {
+  ui: `kitchen [options]   (also: kitchen ui)
+
+  --port <n>       use this port (default: 4949, or the next free one)
+  --no-open        don't open the page in your browser
+  --no-menu-bar    no icon in the Mac menu bar
+
+Opens the board in your browser. On a Mac it's in your menu bar too: one flame
+for each agent cooking, and a number when that many need you. Click it to go
+straight to a chat.`,
   connect: `kitchen connect <agent> [options]
 
   agent: claude | codex | gemini | cursor | mock
@@ -176,7 +186,7 @@ async function main() {
     const topic = rest[0];
     return void out(topic && topic in COMMAND_HELP ? COMMAND_HELP[/** @type {keyof typeof COMMAND_HELP} */ (topic)] : HELP());
   }
-  if (flags.help && command in COMMAND_HELP) return void out(COMMAND_HELP[/** @type {keyof typeof COMMAND_HELP} */ (command)]);
+  if (flags.help) return void out(command in COMMAND_HELP ? COMMAND_HELP[/** @type {keyof typeof COMMAND_HELP} */ (command)] : HELP());
 
   const app = openApp({ cwd: process.cwd() });
   switch (command) {
@@ -270,7 +280,8 @@ async function board(app, flags) {
   const port = flags.port === undefined ? undefined : Number(flags.port);
   if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) throw new UserError(`Bad --port "${flags.port}". Use a number from 1 to 65535.`);
   const { startServer } = await import('./node/server.js');
-  return startServer(app, { port, open: !flags['no-open'] });
+  // The icon is for the person who typed this. A script or a test gets none.
+  return startServer(app, { port, open: !flags['no-open'], menuBar: !flags['no-menu-bar'] && process.stdout.isTTY });
 }
 
 /** @param {App} app @param {Flags} flags */

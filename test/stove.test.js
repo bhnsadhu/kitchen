@@ -1,8 +1,12 @@
 // The parts of the stove that are plain sums. The drawing itself needs a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { cameraMatrix, distanceFor, FIRES, Flame, FOV, Ring, ROUND } from '../ui/stove.js';
-import { layout, room } from '../ui/looks/stove.js';
+
+// The page gets the core from /core/, where Kitchen serves it.
+registerHooks({ resolve: (spec, context, next) => next(spec.startsWith('/core/') ? new URL(`../src${spec}`, import.meta.url).href : spec, context) });
+const { layout, room } = await import('../ui/looks/stove.js');
 
 const run = (/** @type {{ step: (dt: number) => void }} */ x, /** @type {number} */ seconds) => {
   for (let t = 0; t < seconds; t += 1 / 60) x.step(1 / 60);

@@ -328,6 +328,18 @@ test('heat says what kitchen you run, from your own logs', async () => {
   }
 });
 
+test('--help prints help and starts nothing', async () => {
+  const s = await sandbox();
+  try {
+    const ui = await s.run(['ui', '--help']);
+    assert.deepEqual([ui.code, /--no-menu-bar/.test(ui.stdout)], [0, true]);
+    const heat = await s.run(['heat', '--help']);
+    assert.deepEqual([heat.code, /kitchen connect/.test(heat.stdout)], [0, true]);
+  } finally {
+    await s.cleanup();
+  }
+});
+
 test('a bare kitchen prints text when nobody is at the keyboard, and refuses a bad port', async () => {
   const s = await sandbox();
   try {

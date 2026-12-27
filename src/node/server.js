@@ -30,7 +30,8 @@ import { syncContextFiles, syncSkillFolders } from './sync.js';
 import { usageSummary } from '../core/report.js';
 import { suggest } from '../core/catalog.js';
 import { DEFAULT_RELAY } from '../core/relay.js';
-import { createBoard, projectStore } from './board.js';
+import { CARD_ID, createBoard, projectStore } from './board.js';
+import { hasMenuBar, openMenuBar } from './menubar.js';
 
 /** @typedef {import('./app.js').App} App */
 /** @typedef {import('../core/relay.js').RelayEvent} RelayEvent */
@@ -43,6 +44,8 @@ const MAX_BODY = 1_000_000;
 const MAX_TASK = 20_000;
 const CHECK_TTL_MS = 15_000;
 const BOARD_MS = 2000;
+/** With no page open, the menu bar can be a little behind. */
+const MENU_BAR_MS = 5000;
 const MAX_ORDERS = 4;
 
 const MIME = /** @type {Record<string, string>} */ ({
@@ -209,6 +212,9 @@ export function createUiServer(initialApp, opts = {}) {
   /** @type {Set<Order>} */
   const orders = new Set();
   const board = createBoard(initialApp, { ...opts.board, runs: () => [...orders].flatMap((x) => (x.run ? [x.run] : [])) });
+  /** @typedef {Awaited<ReturnType<typeof board.snapshot>>} Snapshot */
+  /** @type {Set<(data: Snapshot) => void>} */
+  const watchers = new Set();
   let lastBoard = '';
   /** @type {ReturnType<typeof setTimeout> | null} */
   let boardTimer = null;
@@ -226,24 +232,29 @@ export function createUiServer(initialApp, opts = {}) {
     for (const res of clients) res.write(frame);
   };
 
-  /** While a dashboard is open, look again every couple of seconds and send changes. */
+  /** @param {number} ms */
+  const lookIn = (ms) => {
+    if (boardTimer) clearTimeout(boardTimer);
+    boardTimer = setTimeout(watchBoard, ms);
+    boardTimer.unref();
+  };
+
+  /** While someone can see the board, look again every few seconds and send changes. */
   const watchBoard = async () => {
     boardTimer = null;
-    if (clients.size === 0) return;
+    if (clients.size === 0 && watchers.size === 0) return;
     try {
-      const data = await board.snapshot();
+      const data = await board.snapshot({ git: clients.size > 0 });
       const text = JSON.stringify(data);
       if (text !== lastBoard) {
         lastBoard = text;
         broadcast('board', data);
+        for (const tell of watchers) tell(data);
       }
     } catch (err) {
       log(`board error: ${/** @type {Error} */ (err)?.stack ?? err}`);
     }
-    if (clients.size > 0 && !boardTimer) {
-      boardTimer = setTimeout(watchBoard, BOARD_MS);
-      boardTimer.unref();
-    }
+    if (!boardTimer) lookIn(clients.size > 0 ? BOARD_MS : MENU_BAR_MS);
   };
 
   const firstOrder = () => [...orders].find((x) => x.id)?.id ?? null;
@@ -344,10 +355,7 @@ export function createUiServer(initialApp, opts = {}) {
       });
       res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ activeRun: firstOrder() })}\n\n`);
       clients.add(res);
-      if (!boardTimer) {
-        boardTimer = setTimeout(watchBoard, BOARD_MS);
-        boardTimer.unref();
-      }
+      lookIn(BOARD_MS);
       const beat = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
       req.on('close', () => {
         clearInterval(beat);
@@ -576,8 +584,9 @@ export function createUiServer(initialApp, opts = {}) {
     if (url.pathname === '/' && url.searchParams.has('t')) {
       const given = url.searchParams.get('t') ?? '';
       if (!sameSecret(given, token)) throw new HttpError(401, 'That link has expired. Start Kitchen again and use the new link it prints.');
+      const card = url.searchParams.get('card') ?? '';
       res.writeHead(303, {
-        location: '/',
+        location: CARD_ID.test(card) ? `/#${card}` : '/',
         'set-cookie': `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/`,
         'cache-control': 'no-store',
         'referrer-policy': 'no-referrer',
@@ -626,7 +635,15 @@ export function createUiServer(initialApp, opts = {}) {
         });
       });
     },
+    /** Hear about the board now and whenever it changes. @param {(data: Snapshot) => void} tell */
+    watch(tell) {
+      watchers.add(tell);
+      lastBoard = '';
+      lookIn(0);
+    },
+    openChat: board.open,
     async close() {
+      watchers.clear();
       if (boardTimer) clearTimeout(boardTimer);
       for (const x of orders) x.controller.abort();
       await Promise.all([...orders].map((x) => x.done.catch(() => {})));
@@ -654,9 +671,10 @@ function openBrowser(url) {
 }
 
 /**
- * `kitchen ui`: serve the dashboard until Ctrl-C.
+ * `kitchen ui`: serve the dashboard until Ctrl-C, or until it's closed from the
+ * menu bar.
  * @param {App} app
- * @param {{ port?: number, open?: boolean }} [opts]
+ * @param {{ port?: number, open?: boolean, menuBar?: boolean }} [opts]
  */
 export async function startServer(app, opts = {}) {
   const ui = createUiServer(app, { log: (line) => process.stderr.write(`${line}\n`) });
@@ -671,14 +689,38 @@ export async function startServer(app, opts = {}) {
     }
   }
   const link = `http://127.0.0.1:${port}/?t=${ui.token}`;
+  const withMenuBar = Boolean(opts.menuBar) && hasMenuBar(app.env);
   process.stdout.write(`The kitchen is open: ${link}\n`);
-  process.stdout.write('Only this computer can reach it. It stays open until you press Ctrl-C.\n');
+  process.stdout.write(`Only this computer can reach it. It stays open${withMenuBar ? ', and in your menu bar,' : ''} until you press Ctrl-C.\n`);
   if (opts.open !== false) openBrowser(link);
   await new Promise((resolveStop) => {
-    process.once('SIGINT', async () => {
+    /** @type {ReturnType<typeof openMenuBar> | null} */
+    let bar = null;
+    let closing = false;
+    const stop = async () => {
+      if (closing) return;
+      closing = true;
+      bar?.close();
       process.stdout.write('\nClosing the kitchen…\n');
       await ui.close();
       resolveStop(undefined);
+    };
+    process.once('SIGINT', stop);
+    if (!withMenuBar) return;
+    /** @type {any[]} */
+    let cards = [];
+    bar = openMenuBar({
+      pick: async (id) => {
+        if (id === 'quit') return stop();
+        const card = cards.find((c) => c.id === id);
+        // VS Code can go straight to a chat. A terminal can't, so that one opens here.
+        const there = card?.app === 'vscode' && (await ui.openChat(id).then(() => true, () => false));
+        if (!there) openBrowser(card ? `${link}&card=${encodeURIComponent(id)}` : link);
+      },
+    });
+    ui.watch((data) => {
+      cards = data.cards;
+      bar?.show(data);
     });
   });
 }
