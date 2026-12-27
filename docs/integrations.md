@@ -75,7 +75,7 @@ Sources: [overview](https://docs.grok.com/build/overview), [headless scripting](
 
 ## Reading chats
 
-The board and the heat dial read the logs Claude Code and Codex write on your computer. Where Claude Code keeps them is [documented](https://code.claude.com/docs/en/claude-directory); what's inside isn't, for either one, so a new version can change it. Kitchen skips lines it doesn't understand, opens the files read-only, and never reads the files where sign-ins are kept.
+The board and the Heat view read the logs Claude Code and Codex write on your computer. Where Claude Code keeps them is [documented](https://code.claude.com/docs/en/claude-directory); what's inside isn't, for either one, so a new version can change it. Kitchen skips lines it doesn't understand, opens the files read-only, and never reads the files where sign-ins are kept.
 
 | | Claude Code | Codex |
 | --- | --- | --- |

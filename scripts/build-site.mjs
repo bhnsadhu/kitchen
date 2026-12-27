@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // Builds the static website: site/ plus the parts it shares with the app: the
-// stove, the wording, the icon and the font from ui/, and the browser-safe core
-// (src/core) that the in-page demo runs. No dependencies; output goes to dist/
-// (or the folder given as the first argument).
+// writing, the board, the poster, the icon and the font from ui/, and the
+// browser-safe core (src/core) that decides what they show. No dependencies;
+// output goes to dist/ (or the folder given as the first argument).
 import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ORIGIN = 'https://kitchen.bhanusadhu.com';
-const SHARED = ['stove.js', 'kit.js', 'icon.svg', 'fonts'];
+const SHARED = ['letters.js', 'poster.js', 'kit.js', 'board.css', 'looks/board.js', 'icon.svg', 'fonts'];
 
 /** @param {string} dir @returns {Promise<string[]>} */
 async function walk(dir) {

@@ -33,12 +33,12 @@ test('each kind of chat lands in one state', () => {
     [{ running: true, waitingOn: 'question' }, 'needs-you', 'question'],
     [{ running: true, waitingOn: 'approval' }, 'needs-you', 'approval'],
     [{ waitingOn: 'plan', unfinished: true }, 'needs-you', 'plan'],
-    [{ limit: 'You hit your limit' }, 'back-burner', 'limit'],
-    [{ interrupted: true }, 'back-burner', 'interrupted'],
-    [{ unfinished: true }, 'back-burner', 'stopped'],
+    [{ limit: 'You hit your limit' }, 'unfinished', 'limit'],
+    [{ interrupted: true }, 'unfinished', 'interrupted'],
+    [{ unfinished: true }, 'unfinished', 'stopped'],
     [{ lastText: 'Ship it?' }, 'needs-you', 'question'],
-    [{ lastText: 'Ship it?', updatedAt: NOW - QUESTION_TTL_MS - 1 }, 'back-burner', 'question'],
-    [{ waitingOn: 'plan', updatedAt: NOW - QUESTION_TTL_MS - 1 }, 'back-burner', 'plan'],
+    [{ lastText: 'Ship it?', updatedAt: NOW - QUESTION_TTL_MS - 1 }, 'unfinished', 'question'],
+    [{ waitingOn: 'plan', updatedAt: NOW - QUESTION_TTL_MS - 1 }, 'unfinished', 'plan'],
     [{}, 'done', 'finished'],
   ];
   for (const [o, state, reason] of cases) assert.deepEqual(classify(session(o), NOW), { state, reason }, JSON.stringify(o));
@@ -54,5 +54,5 @@ test('gist picks one readable line', () => {
 test('most urgent first, newest first inside a state', () => {
   const cards = /** @type {any[]} */ ([{ id: 1, state: 'done', updatedAt: 9 }, { id: 2, state: 'cooking', updatedAt: 1 }, { id: 3, state: 'needs-you', updatedAt: 1 }, { id: 4, state: 'cooking', updatedAt: 5 }]);
   assert.deepEqual(sortCards(cards).map((c) => c.id), [3, 4, 2, 1]);
-  assert.deepEqual(countStates(cards), { 'needs-you': 1, cooking: 2, 'back-burner': 0, done: 1 });
+  assert.deepEqual(countStates(cards), { 'needs-you': 1, cooking: 2, 'unfinished': 0, done: 1 });
 });

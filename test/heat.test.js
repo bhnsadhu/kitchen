@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, facts, flamesOf, heat, lastDays, quarter, QUIET_MS, shiftOf, SLOTS, spell, Stopwatch, together, union } from '../src/core/heat.js';
+import { blocks, clock, facts, heat, lastDays, quarter, QUIET_MS, sentence, SLOTS, spell, Stopwatch, together, union, WHEN, whenOf } from '../src/core/heat.js';
 import { renderHeat } from '../src/core/report.js';
 import { palette } from '../src/node/term.js';
 
@@ -57,6 +57,14 @@ test('only what happened inside the days asked for counts', () => {
   assert.equal(together(h.minutes).reduce((a, b) => a + b), 60);
 });
 
+test('every day keeps its own half hours, the oldest day first', () => {
+  const h = heat([chat([[at(-23), at(-22, 30)], [at(23, 45), at(24)]]), chat([[at(1), at(1, 10)]], [], 'codex')], lastDays(at(12), 2));
+  assert.deepEqual(Object.keys(h.grid).sort(), ['claude-code', 'codex']);
+  assert.deepEqual([h.grid['claude-code'].length, h.grid['claude-code'][0].length], [2, SLOTS]);
+  assert.deepEqual([h.grid['claude-code'][0][2], h.grid['claude-code'][1][47], h.grid.codex[1][2]], [30, 15, 10]);
+  for (const [tool, days] of Object.entries(h.grid)) assert.deepEqual(days[0].map((m, i) => m + days[1][i]), h.minutes[tool], tool);
+});
+
 test('agents side by side both count, and so does how many there were', () => {
   const h = heat([chat([[at(1), at(2)]]), chat([[at(1, 30), at(2, 30)]], [], 'codex'), chat([[at(2, 30), at(3)]], [], 'codex')], today);
   assert.equal(h.total, 2.5 * HOUR);
@@ -76,10 +84,10 @@ test('time alone is broken by anything you write', () => {
   assert.equal(heat([...works, chat([], [at(4)])], today).alone, 2 * HOUR);
 });
 
-test('nothing cooked is nothing, not a kind of kitchen', () => {
+test('nothing cooked is nothing, not a part of the day', () => {
   const h = heat([], today);
-  assert.deepEqual([h.total, h.most, h.alone, h.chats, h.peak, h.shift], [0, 0, 0, 0, -1, null]);
-  assert.equal(Math.max(...flamesOf(h.minutes)), 0);
+  assert.deepEqual([h.total, h.most, h.alone, h.chats, h.peak, h.when], [0, 0, 0, 0, -1, null]);
+  assert.ok(blocks(h).flat().every(({ light }) => light === 0));
 });
 
 test('days are whole, in a row, and end tonight', () => {
@@ -104,22 +112,34 @@ test('a day when the clocks change still adds up', () => {
   }
 });
 
-test('the busiest part of the day names the kitchen', () => {
-  assert.equal(shiftOf(day([[8, 60], [20, 10]])), 'breakfast');
-  assert.equal(shiftOf(day([[13, 60], [20, 10]])), 'lunch');
-  assert.equal(shiftOf(day([[19, 60], [8, 10]])), 'dinner');
-  assert.equal(shiftOf(day([[23, 30], [2, 30], [13, 40]])), 'night', 'both sides of midnight are one night');
-  assert.equal(shiftOf(day([[8, 30], [13, 30], [19, 30], [2, 30]])), 'all');
-  assert.equal(shiftOf(day([])), null);
+test('the busiest part of the day is when they cook', () => {
+  assert.equal(whenOf(day([[8, 60], [20, 10]])), 'morning');
+  assert.equal(whenOf(day([[13, 60], [20, 10]])), 'afternoon');
+  assert.equal(whenOf(day([[19, 60], [8, 10]])), 'evening');
+  assert.equal(whenOf(day([[23, 30], [2, 30], [13, 40]])), 'night', 'both sides of midnight are one night');
+  assert.equal(whenOf(day([[8, 30], [13, 30], [19, 30], [2, 30]])), 'always');
+  assert.equal(whenOf(day([])), null);
 });
 
-test('the hottest half hour burns tallest and a few seconds do not burn at all', () => {
-  const f = flamesOf({ 'claude-code': day([[1, 100], [2, 25]]), codex: day([[1, 50], [3, 0.4]]) });
-  assert.equal(f.length, SLOTS * 2);
-  const [claude, codex, later, short] = [f[4], f[5], f[8], f[13]];
-  assert.ok(claude > codex && codex > later && later > 0.32);
-  assert.equal(Math.max(...f), claude);
-  assert.equal(short, 0);
+test('the four parts cover the day once', () => {
+  const { always, ...parts } = WHEN;
+  assert.deepEqual([always.from, always.to], [0, SLOTS]);
+  for (let slot = 0; slot < SLOTS; slot++) assert.equal(Object.values(parts).filter(({ from, to }) => (from < to ? slot >= from && slot < to : slot >= from || slot < to)).length, 1, clock(slot, 'en-US'));
+});
+
+test('it all comes down to one sentence', () => {
+  const all = /** @type {(keyof typeof WHEN)[]} */ (Object.keys(WHEN));
+  assert.deepEqual(all.map((when) => sentence(when, 'Your')), ['Your agents cook in the morning.', 'Your agents cook in the afternoon.', 'Your agents cook in the evening.', 'Your agents cook at night.', 'Your agents never stop cooking.']);
+  assert.equal(sentence('night', 'My'), 'My agents cook at night.');
+});
+
+test('the busiest half hour is the brightest block, and a few seconds are none at all', () => {
+  const h = heat([chat([[at(1), at(1, 30)], [at(2), at(2, 5)], [at(3), at(3) + 20_000]]), chat([[at(1), at(1, 10)]], [], 'codex')], today);
+  const [row] = blocks(h);
+  assert.equal(row.length, SLOTS);
+  assert.deepEqual([row[2].light, row[2].share], [1, 0.75], 'three quarters of it was Claude Code');
+  assert.ok(row[4].light > 0.3 && row[4].light < 1);
+  assert.deepEqual([row[6].light, row[0].light], [0, 0]);
 });
 
 test('times read the way people write them', () => {
@@ -133,7 +153,7 @@ test('times read the way people write them', () => {
 
 test('what gets told: time alone matters when nothing cooked side by side', () => {
   const one = heat([chat([[at(1), at(2)]], [at(1)])], today);
-  assert.deepEqual(facts(one, 'me', 'en-US').map((f) => `${plain(f.value)} ${f.label}`), ['1h cooked today', '1 AM the hottest half hour', '1h without me typing']);
+  assert.deepEqual(facts(one, 'me', 'en-US').map((f) => `${plain(f.value)} ${f.label}`), ['1h cooked today', '1 AM the busiest half hour', '1h without me typing']);
   const two = heat([chat([[at(1), at(2)]]), chat([[at(1), at(2)]], [], 'codex')], lastDays(at(12), 7));
   assert.deepEqual(facts(two, 'you')[2], { value: '2', label: 'cooking at the same time' });
   assert.equal(facts(two, 'you')[0].label, 'cooked in 7 days');
@@ -142,13 +162,13 @@ test('what gets told: time alone matters when nothing cooked side by side', () =
 test('the text version draws the same day', () => {
   const h = heat([chat([[at(1), at(2)]]), chat([[at(1, 30), at(2)]], [], 'codex'), chat([[at(12), at(12, 10)]], [], 'codex')], today);
   const lines = renderHeat(h, palette(false), { rows: 2, locale: 'en-US' }).split('\n').map(plain);
-  assert.equal(lines[0], 'Your agents work the Night shift');
+  assert.equal(lines[0], 'Your agents cook at night.');
   assert.equal(lines[2], '  ▁█');
   assert.equal(lines[3], `  ██${' '.repeat(20)}▄`);
   assert.equal(lines[4], '12 AM       6 AM        Noon        6 PM');
   assert.match(lines[6], /^1h 40m +cooked today$/);
   const colour = renderHeat(h, palette(true), { rows: 2, locale: 'en-US' });
   assert.match(colour, /\x1b\[38;5;209m█/, 'Claude Code is orange');
-  assert.match(colour, /\x1b\[38;5;75m/, 'Codex is blue');
+  assert.match(colour, /\x1b\[38;5;43m/, 'Codex is mint');
   assert.match(renderHeat(heat([], today), palette(false)), /^Nothing cooked today\./);
 });

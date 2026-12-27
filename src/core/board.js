@@ -1,8 +1,8 @@
 // @ts-check
-// What the kitchen board shows: turns raw chat facts into one of four states.
+// What the board shows: turns raw chat facts into one of four states.
 // Pure logic, no Node imports, so the website can run it too.
 
-/** @typedef {'needs-you'|'cooking'|'back-burner'|'done'} BoardState */
+/** @typedef {'needs-you'|'cooking'|'unfinished'|'done'} BoardState */
 
 /**
  * What a session reader found out about one chat. Facts only, no judgement.
@@ -26,9 +26,9 @@
  * @property {string} doing           what it's doing right now
  */
 
-export const STATES = /** @type {BoardState[]} */ (['needs-you', 'cooking', 'back-burner', 'done']);
+export const STATES = /** @type {BoardState[]} */ (['needs-you', 'cooking', 'unfinished', 'done']);
 
-/** A question nobody answered for this long moves to the back burner. */
+/** A question nobody answered for this long counts as unfinished. */
 export const QUESTION_TTL_MS = 24 * 3_600_000;
 
 /**
@@ -56,10 +56,10 @@ export function askedYou(text) {
 export function classify(s, now) {
   if (s.waitingOn && (s.running || now - s.updatedAt < QUESTION_TTL_MS)) return { state: 'needs-you', reason: s.waitingOn };
   if (s.running) return { state: 'cooking', reason: 'working' };
-  if (s.limit) return { state: 'back-burner', reason: 'limit' };
-  if (s.interrupted) return { state: 'back-burner', reason: 'interrupted' };
-  if (s.unfinished || s.waitingOn) return { state: 'back-burner', reason: s.waitingOn ?? 'stopped' };
-  if (askedYou(s.lastText)) return { state: now - s.updatedAt < QUESTION_TTL_MS ? 'needs-you' : 'back-burner', reason: 'question' };
+  if (s.limit) return { state: 'unfinished', reason: 'limit' };
+  if (s.interrupted) return { state: 'unfinished', reason: 'interrupted' };
+  if (s.unfinished || s.waitingOn) return { state: 'unfinished', reason: s.waitingOn ?? 'stopped' };
+  if (askedYou(s.lastText)) return { state: now - s.updatedAt < QUESTION_TTL_MS ? 'needs-you' : 'unfinished', reason: 'question' };
   return { state: 'done', reason: 'finished' };
 }
 
@@ -101,7 +101,7 @@ export function sortCards(cards) {
 
 /** @param {{ state: BoardState }[]} cards */
 export function countStates(cards) {
-  const counts = { 'needs-you': 0, cooking: 0, 'back-burner': 0, done: 0 };
+  const counts = { 'needs-you': 0, cooking: 0, unfinished: 0, done: 0 };
   for (const c of cards) counts[c.state] += 1;
   return counts;
 }

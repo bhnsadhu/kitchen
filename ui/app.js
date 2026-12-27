@@ -1,13 +1,11 @@
 // @ts-check
 import { h, agent, ago, api, countWords, gitNote, reasonWord, stateWord } from './kit.js';
-import { mountStove } from './looks/stove.js';
 import { mountBoard } from './looks/board.js';
 import { mountHeat } from './looks/heat.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const LOOKS = /** @type {Record<string, { name: string, mount: (root: HTMLElement, actions: any) => { update: (d: any) => void, destroy: () => void } }>} */ ({
-  stove: { name: 'Stove', mount: mountStove },
-  list: { name: 'List', mount: mountBoard },
+  board: { name: 'Board', mount: mountBoard },
   heat: { name: 'Heat', mount: mountHeat },
 });
 const CREWS = [
@@ -21,10 +19,10 @@ const CREWS = [
 let data = null;
 /** @type {any} */
 let status = null;
-/** @type {ReturnType<typeof mountStove> | null} */
+/** @type {{ update: (d: any) => void, destroy: () => void } | null} */
 let view = null;
-let look = localStorage.getItem('kitchen.look') ?? 'stove';
-if (!LOOKS[look]) look = 'stove';
+let look = localStorage.getItem('kitchen.look') ?? 'board';
+if (!LOOKS[look]) look = 'board';
 /** @type {string | null} */
 let openId = null;
 
@@ -33,7 +31,7 @@ let openId = null;
 function showLook() {
   view?.destroy();
   document.body.dataset.look = look;
-  view = LOOKS[look].mount($('view'), { open: showCard, list: () => pick('list'), toast });
+  view = LOOKS[look].mount($('view'), { open: showCard, go: goTo, toast });
   if (data) view.update(data);
 }
 /** @param {string} id */
@@ -70,11 +68,23 @@ const oops = (/** @type {unknown} */ e) => toast(e instanceof Error ? e.message 
 
 // ── one agent ─────────────────────────────────────────────────────────────────
 
+/** Take me to the chat itself. @param {any} card */
+async function goTo(card) {
+  if (card.kind === 'task') return showCard(card);
+  try {
+    const r = await api('POST', `board/${encodeURIComponent(card.id)}/open`);
+    if (r.opened) return $('sheet').close();
+    await navigator.clipboard.writeText(r.command);
+    toast('Copied the command that reopens this chat. Paste it in a terminal.');
+  } catch (e) {
+    oops(e);
+  }
+}
+
 /** @param {any} card */
 async function showCard(card) {
   openId = card.id;
   const sheet = $('sheet');
-  const isOrder = card.kind === 'order';
   const body = h('div', { class: 'sheet-body' }, h('p', { class: 'dim' }, 'Loading…'));
   const actions = h('div', { class: 'sheet-actions' });
   sheet.style.setProperty('--agent', agent(card.tool).color);
@@ -89,7 +99,7 @@ async function showCard(card) {
     actions,
   );
   if (!sheet.open) sheet.showModal();
-  const clear = h('button', { class: 'quiet', onclick: async () => {
+  const clear = h('button', { class: 'quietly', onclick: async () => {
     try {
       await api('POST', `board/${encodeURIComponent(card.id)}/clear`);
       sheet.close();
@@ -98,8 +108,8 @@ async function showCard(card) {
     } catch (e) { oops(e); }
   } }, 'Clear from board');
   try {
-    if (isOrder) {
-      const id = card.id.slice(6);
+    if (card.kind === 'task') {
+      const id = card.id.slice('task:'.length);
       if (card.state === 'cooking') actions.append(h('button', { class: 'main', onclick: () => api('POST', `runs/${id}/cancel`).then(() => { sheet.close(); toast('Stopping. Changes it already made stay in the folder.'); }, oops) }, 'Stop'));
       else actions.append(clear);
       body.replaceChildren(h('ol', { class: 'steps' }, ...card.steps.map((/** @type {any} */ s) => h('li', { 'data-status': s.status }, h('strong', {}, s.role), h('span', {}, s.tool ? agent(s.tool).name : 'Not started')))), h('p', { class: 'msg' }, card.line));
@@ -109,12 +119,7 @@ async function showCard(card) {
     if (openId !== card.id) return;
     const opens = { vscode: 'Open in VS Code', terminal: 'Open in Terminal' };
     actions.append(
-      h('button', { class: 'main', onclick: async () => {
-        try {
-          const r = await api('POST', `board/${encodeURIComponent(card.id)}/open`);
-          if (!r.opened) { await navigator.clipboard.writeText(r.command); toast('Copied the command that reopens this chat. Paste it in a terminal.'); } else sheet.close();
-        } catch (e) { oops(e); }
-      } }, opens[/** @type {'vscode'} */ (d.app)] ?? opens.terminal),
+      h('button', { class: 'main', onclick: () => goTo(card) }, opens[/** @type {'vscode'} */ (d.app)] ?? opens.terminal),
       h('button', { onclick: () => navigator.clipboard.writeText(d.command).then(() => toast('Copied. Paste it in a terminal to reopen this chat.'), oops) }, 'Copy command'),
       ...(card.state === 'cooking' ? [] : [clear]),
     );
@@ -127,14 +132,14 @@ async function showCard(card) {
 $('sheet').addEventListener('close', () => (openId = null));
 $('sheet').addEventListener('click', (/** @type {MouseEvent} */ e) => e.target === $('sheet') && $('sheet').close());
 
-// ── orders ────────────────────────────────────────────────────────────────────
+// ── giving them a task ────────────────────────────────────────────────────────
 
 const task = /** @type {HTMLTextAreaElement} */ (h('textarea', { id: 'task', name: 'task', rows: 1, placeholder: 'What should they cook?', 'aria-label': 'Task for your agents', maxlength: 20000 }));
 const project = /** @type {HTMLSelectElement} */ (h('select', { id: 'project', name: 'project', 'aria-label': 'Project' }));
 const crew = /** @type {HTMLSelectElement} */ (h('select', { id: 'crew', name: 'crew', 'aria-label': 'Who works on it' }));
 const send = /** @type {HTMLButtonElement} */ (h('button', { class: 'main', type: 'submit' }, 'Start cooking'));
-const hint = h('div', { class: 'order-hint' });
-$('order').append(hint, h('div', { class: 'order-box' }, task, h('div', { class: 'order-row' }, project, crew, send)));
+const hint = h('div', { class: 'give-hint' });
+$('give').append(hint, h('div', { class: 'give-box' }, task, project, crew, send));
 task.addEventListener('input', () => {
   task.style.height = 'auto';
   task.style.height = `${Math.min(task.scrollHeight, 160)}px`;
@@ -142,7 +147,7 @@ task.addEventListener('input', () => {
 task.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
-    $('order').requestSubmit();
+    $('give').requestSubmit();
   }
 });
 
@@ -168,7 +173,7 @@ async function loadStatus() {
   const none = status.connections.length === 0;
   send.disabled = none;
   if (none || found.length) {
-    hint.append(h('span', {}, !none ? 'Also on this computer:' : found.length ? 'To send orders, connect an agent. It uses the plan you’re already signed in to.' : 'To send orders, install Claude Code or Codex and sign in.'));
+    hint.append(h('span', {}, !none ? 'Also on this computer:' : found.length ? 'To give them tasks, connect an agent. It uses the plan you’re already signed in to.' : 'To give them tasks, install Claude Code or Codex and sign in.'));
     for (const d of found)
       hint.append(h('button', { type: 'button', onclick: async (/** @type {any} */ e) => {
         e.target.disabled = true;
@@ -181,7 +186,7 @@ async function loadStatus() {
   }
 }
 
-$('order').addEventListener('submit', async (/** @type {SubmitEvent} */ e) => {
+$('give').addEventListener('submit', async (/** @type {SubmitEvent} */ e) => {
   e.preventDefault();
   const text = task.value.trim();
   if (!text) return task.focus();
@@ -211,7 +216,7 @@ function confirmEdits(where) {
     sheet.replaceChildren(
       h('h2', { id: 'sheet-title' }, `Let agents edit ${where}?`),
       h('p', { class: 'dim' }, `They’ll change files in ${project.value}. Commit your own work first if you want to be able to undo theirs.`),
-      h('div', { class: 'sheet-actions' }, h('button', { class: 'main', onclick: () => { yes = true; sheet.close(); } }, 'Start cooking'), h('button', { class: 'quiet', onclick: () => sheet.close() }, 'Not yet')),
+      h('div', { class: 'sheet-actions' }, h('button', { class: 'main', onclick: () => { yes = true; sheet.close(); } }, 'Start cooking'), h('button', { class: 'quietly', onclick: () => sheet.close() }, 'Not yet')),
     );
     sheet.addEventListener('close', () => done(yes), { once: true });
     sheet.showModal();
@@ -236,7 +241,7 @@ const events = new EventSource('/api/events');
 events.addEventListener('board', (e) => take(JSON.parse(e.data)));
 events.addEventListener('run:end', (e) => {
   const run = JSON.parse(e.data).run;
-  toast(run.status === 'completed' ? 'Order up. Your agents finished.' : `The order stopped: ${run.status}.`);
+  toast(run.status === 'completed' ? 'Your agents finished the task.' : `The task stopped: ${run.status}.`);
 });
 events.addEventListener('run:error', (e) => toast(JSON.parse(e.data).message));
 events.addEventListener('error', () => document.body.classList.add('offline'));

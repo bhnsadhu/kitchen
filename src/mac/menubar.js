@@ -8,35 +8,34 @@
 // @ts-nocheck
 ObjC.import('Cocoa');
 
-// The mark from ui/icon.svg, middle flame first: it's the first one lit.
-const FLAMES = [
-  'M32 9c4.4 8 5.4 13.5 5.4 18.5a5.4 5.4 0 0 1-10.8 0C26.6 22.5 27.6 17 32 9Z',
-  'M19.5 17c4 6.2 4.8 10.4 4.6 14.2a4.7 4.7 0 0 1-9.3-.8c.2-4 1.7-8 4.7-13.4Z',
-  'M44.5 17c-4 6.2-4.8 10.4-4.6 14.2a4.7 4.7 0 0 0 9.3-.8c-.2-4-1.7-8-4.7-13.4Z',
-];
+// The mark is a K: a cursor and a chevron. Here it gets up to three cursors, one
+// for each agent cooking. The one that makes the K comes first and lights first.
+const BARS = ['M10 2h3v14h-3z', 'M5 2h3v14H5z', 'M0 2h3v14H0z'];
+const CHEVRON = 'm21.4 2.9-6.1 6.1 6.1 6.1';
+const MARK = 23;
 const HEIGHT = 18;
-const MARK = 17.28;
-const PILL = 15;
+const BLOCK = 14;
 
 const text = (s) => $(String(s));
 
-/** The burner. macOS only fades a shape that has a fill colour too. */
-function burner(fire, ring, lit = FLAMES.length) {
-  const flames = FLAMES.map((d, i) => `<path d="${d}" fill="${fire}" fill-opacity="${i < lit ? 1 : 0.3}"/>`).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${MARK}" height="${HEIGHT}" viewBox="8 6 48 50">${flames}<ellipse cx="32" cy="43" rx="21" ry="8.5" fill="none" stroke="${ring}" stroke-width="5"/></svg>`;
+function drawing(width, shapes) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${HEIGHT}">${shapes}</svg>`;
   return $.NSImage.alloc.initWithData(text(svg).dataUsingEncoding($.NSUTF8StringEncoding));
 }
 
+/** macOS only fades a shape that has a fill colour too. */
+const mark = (lit) => drawing(MARK, `${BARS.map((d, i) => `<path d="${d}" fill="#000" fill-opacity="${i < lit ? 1 : 0.3}"/>`).join('')}<path d="${CHEVRON}" fill="none" stroke="#000" stroke-width="3.8"/>`);
+
 /**
- * One flame lit per agent cooking, the rest faint. When agents need you, how
- * many is cut out of a pill next to it.
+ * One cursor lit per agent cooking, the rest faint. When agents need you, how
+ * many is cut out of a solid block next to it, like their rows in Kitchen.
  */
 function icon(lit, waiting) {
   const count = text(waiting);
   const style = $({ NSFont: $.NSFont.systemFontOfSizeWeight(11, $.NSFontWeightBold) });
   const size = count.sizeWithAttributes(style);
-  const pill = Math.max(PILL, Math.ceil(size.width) + 8);
-  const width = Math.ceil(MARK) + (waiting ? 4 + pill : 0);
+  const block = Math.max(BLOCK, Math.ceil(size.width) + 6);
+  const width = MARK + (waiting ? 4 + block : 0);
 
   // Twice the pixels, so it's sharp on every screen.
   const pixels = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(null, width * 2, HEIGHT * 2, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0);
@@ -44,14 +43,14 @@ function icon(lit, waiting) {
   $.NSGraphicsContext.saveGraphicsState;
   const context = $.NSGraphicsContext.graphicsContextWithBitmapImageRep(pixels);
   $.NSGraphicsContext.setCurrentContext(context);
-  burner('#000', '#000', lit).drawInRect($.NSMakeRect(0, 0, MARK, HEIGHT));
+  mark(lit).drawInRect($.NSMakeRect(0, 0, MARK, HEIGHT));
   if (waiting) {
-    const left = width - pill;
-    const bottom = (HEIGHT - PILL) / 2;
+    const left = width - block;
+    const bottom = (HEIGHT - BLOCK) / 2;
     $.NSColor.blackColor.set;
-    $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius($.NSMakeRect(left, bottom, pill, PILL), PILL / 2, PILL / 2).fill;
+    $.NSRectFill($.NSMakeRect(left, bottom, block, BLOCK));
     context.setCompositingOperation($.NSCompositingOperationDestinationOut);
-    count.drawAtPointWithAttributes($.NSMakePoint(left + (pill - size.width) / 2, bottom + (PILL - size.height) / 2), style);
+    count.drawAtPointWithAttributes($.NSMakePoint(left + (block - size.width) / 2, bottom + (BLOCK - size.height) / 2), style);
   }
   $.NSGraphicsContext.restoreGraphicsState;
 
@@ -81,7 +80,8 @@ function fill(menu, rows, target) {
     const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(row.note && !twoLines ? `${row.title}: ${row.note}` : row.title, 'pick:', '');
     if (row.note && twoLines) item.setSubtitle(row.note);
     if (row.color) {
-      const image = burner(row.color, '#8e8e93');
+      // Its agent's cursor.
+      const image = drawing(7, `<path d="M0 2h7v14H0z" fill="${row.color}"/>`);
       image.setAccessibilityDescription(row.who);
       item.setImage(image);
       item.setToolTip(row.who);

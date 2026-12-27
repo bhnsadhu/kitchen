@@ -317,7 +317,7 @@ test('heat says what kitchen you run, from your own logs', async () => {
     await writeFile(join(s.dir, '.claude/projects/p/a.jsonl'), row('user', one, { content: 'Fix it' }) + row('assistant', one + 9 * 60_000, { content: [], stop_reason: 'end_turn' }));
     const text = await s.run(['heat', '--window', '7d']);
     assert.equal(text.code, 0);
-    assert.match(text.stdout, /Your agents work the Night shift/);
+    assert.match(text.stdout, /Your agents cook at night\./);
     assert.match(text.stdout, /9m +cooked in 7 days/);
     assert.equal(JSON.parse((await s.run(['heat', '--json'])).stdout).total, 9 * 60_000);
     assert.match((await s.run(['heat', '--window', '1d'])).stdout, /Nothing cooked today/);

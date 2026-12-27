@@ -27,21 +27,22 @@ src/core/       browser-safe logic: no Node imports (a test enforces this)
   relay.js      runs steps in order and passes handoffs along
   redact.js     finds and removes things that look like credentials
   catalog.js    what's known about each provider, with sources and dates
-  board.js      decides if a chat is cooking, needs you, is on the back burner or done
-  heat.js       adds up when agents cooked, and names the kitchen that makes
+  board.js      decides if a chat is cooking, needs you, was left unfinished or is done
+  heat.js       adds up when agents cooked, and puts it in one sentence
   menubar.js    decides what the menu bar icon and its menu say
   words.js      the names, colours and phrases the page and the menu share
 src/adapters/   one file per agent CLI: how to call it and read its output
 src/node/       files, processes, git, the app's server, the MCP server
-  board.js      puts chats, projects and orders together for the board
+  board.js      puts chats, projects and tasks together for the board
   sessions/     reads the chat logs: claude-code.js, codex.js, and work.js for the hours
   menubar.js    starts the Mac icon, feeds it and hears what was clicked
 src/mac/        the Mac icon itself, a script macOS runs
 src/cli.js      the `kitchen` command
 ui/             the app, served as it is
-  stove.js      the burners and the heat dial, drawn with WebGL 2
-  looks/        the three views: the stove, a list, the heat dial
-  poster.js     makes the picture and the clip of the heat dial
+  letters.js    big words written in small characters, by cursors that never stop
+  looks/        the two views: the board, and when your agents cook
+  board.css     how the board looks, here and on the website
+  poster.js     the poster of the second view, as a picture and as a clip
 site/           the website
 test/           node:test suites; fake CLIs in test/fixtures/bin
 ```
@@ -65,22 +66,22 @@ Every two seconds, while the page is open, Kitchen looks at the end of each log 
 
 | State | When |
 | --- | --- |
-| Needs you | The agent asked a question, wants a plan approved or waits for a permission, or its last message ends by asking you something. After a day without an answer it moves to the back burner. |
+| Needs you | The agent asked a question, wants a plan approved or waits for a permission, or its last message ends by asking you something. After a day without an answer it counts as unfinished. |
 | Cooking | A turn is running. |
-| Back burner | It ran out of usage, you stopped it, it closed before it finished, or it's still waiting after a day. |
+| Unfinished | It ran out of usage, you stopped it, it closed before it finished, or it's still waiting after a day. |
 | Done | The last turn finished. Shown for 14 days. |
 
 Chats from the last 30 days count. Chats in temporary folders, and the ones Kitchen starts itself, stay off the board. What each log can and can't tell is in [integrations.md](integrations.md#reading-chats).
 
 ## The menu bar
 
-On a Mac, `kitchen` also puts its icon in the menu bar for as long as it runs. One flame lights for each agent cooking, up to three, and a number shows when that many need you. The menu lists them with what they ask or do. A click opens a VS Code chat right there. A chat from a terminal opens on Kitchen's page instead, because resuming it in a second window would leave two of it running.
+On a Mac, `kitchen` also puts its icon in the menu bar for as long as it runs. One bar lights for each agent cooking, up to three, and a number shows when that many need you. The menu lists them with what they ask or do. A click opens a VS Code chat right there. A chat from a terminal opens on Kitchen's page instead, because resuming it in a second window would leave two of it running.
 
 It's drawn by a script macOS runs with its own `osascript`, so there is nothing to build, sign or install. Kitchen sends it one line of JSON when something changes, and gets back the id of what was clicked. The script exits when that pipe closes, so it can't outlive Kitchen.
 
 With only the icon to keep up, Kitchen looks every 5 seconds instead of 2 and doesn't ask git anything. On an M3 MacBook Air with 40 chats that is about 0.35% of a CPU core and 235 MB for both. Long logs are read from the end, a few at a time, which is what keeps it there. The icon only shows when Kitchen was started in a terminal on that Mac, so not over SSH, and `--no-menu-bar` turns it off.
 
-## The heat dial
+## When your agents cook
 
 `kitchen heat` and the Heat view add up when agents were working, per half hour of the day, for today, 7 days or 30 days. Claude Code deletes logs after 30 days unless you changed that, so there's no looking further back.
 
@@ -89,7 +90,7 @@ With only the icon to keep up, Kitchen looks every 5 seconds instead of 2 and do
 - Helper agents keep their chat's clock running but don't add to it.
 - Two chats at once count twice. A forked chat's copied start counts once.
 
-Only the times are kept, never what was said. The busiest part of the day names the kitchen: breakfast (5 AM to 11 AM), lunch (to 4 PM), dinner (to 10 PM) or night. When each of the four holds at least 15% of the work, it's a 24-hour kitchen. The picture and the clip are made in your browser and have no project names on them.
+Only the times are kept, never what was said. The busiest part of the day makes the sentence: "My agents cook at night", or in the morning (5 AM to noon), the afternoon (to 5 PM) or the evening (to 10 PM). When each of the four holds at least 15% of the work, they "never stop cooking". The picture and the clip are made in your browser and have no project names on them.
 
 ## A relay, step by step
 
@@ -103,7 +104,7 @@ Only the times are kept, never what was said. The busiest part of the day names 
 
 ## Two other ways in
 
-- **`kitchen`** (or `kitchen ui`) starts the app's server on `127.0.0.1` only. It checks the `Host` header, needs the session token from the link printed in the terminal (exchanged for a `SameSite=Strict`, `HttpOnly` cookie), refuses cross-site changes and sends no CORS headers. It runs one order per project and up to four at once, and streams progress with server-sent events.
+- **`kitchen`** (or `kitchen ui`) starts the app's server on `127.0.0.1` only. It checks the `Host` header, needs the session token from the link printed in the terminal (exchanged for a `SameSite=Strict`, `HttpOnly` cookie), refuses cross-site changes and sends no CORS headers. It runs one task per project and up to four at once, and streams progress with server-sent events.
 - **`kitchen mcp`** serves kitchen's tools to Claude Code, Codex and other MCP clients. See [mcp.md](mcp.md).
 
 ## Platforms
@@ -112,4 +113,4 @@ macOS and Linux with Node 22 or later are tested in CI. Windows is experimental 
 
 ## The website
 
-kitchen.bhanusadhu.com is a static site. Its flames, its states and its hand-off are the app's own code: `scripts/build-site.mjs` copies `ui/stove.js` and `src/core` next to the page, and the demo runs the real relay in the browser with mock agents. It has no backend and costs nothing to host on a free static tier. AI crawlers are blocked by name in `robots.txt` and at the host's firewall.
+kitchen.bhanusadhu.com is a static site. Its letters, its board, its poster and its hand-off are the app's own code: `scripts/build-site.mjs` copies them from `ui/` and `src/core` next to the page. The chats and the months it shows are made up (`site/made-up.js`), and the demo runs the real relay in the browser with mock agents. It has no backend and costs nothing to host on a free static tier. AI crawlers are blocked by name in `robots.txt` and at the host's firewall.

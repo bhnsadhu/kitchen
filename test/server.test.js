@@ -142,7 +142,7 @@ test('the menu bar hears about the board with no page open', async () => {
   const env = { ...process.env, KITCHEN_HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'claude'), CODEX_HOME: join(dir, 'codex') };
   const quiet = createUiServer(openApp({ cwd: join(dir, 'project'), env }));
   const data = await new Promise((resolve) => quiet.watch(resolve));
-  assert.deepEqual(Object.keys(data.counts), ['needs-you', 'cooking', 'back-burner', 'done']);
+  assert.deepEqual(Object.keys(data.counts), ['needs-you', 'cooking', 'unfinished', 'done']);
   await quiet.close();
 });
 
@@ -256,10 +256,10 @@ test('usage and suggestions are available to the dashboard', async () => {
   assert.ok(Array.isArray(suggestions.json));
 });
 
-test('the heat dial has three windows, and nothing cooked is zero', async () => {
+test('the heat has three windows, and nothing cooked is zero', async () => {
   const r = await call('GET', '/api/heat');
   assert.equal(r.status, 200);
   assert.deepEqual([r.json.day.days, r.json.week.days, r.json.month.days], [1, 7, 30]);
-  assert.deepEqual([r.json.month.total, r.json.month.shift], [0, null]);
+  assert.deepEqual([r.json.month.total, r.json.month.when], [0, null]);
   assert.equal((await call('GET', '/api/heat', { auth: false })).status, 401);
 });

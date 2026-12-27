@@ -2,8 +2,8 @@
 // What the Mac menu bar icon shows. Pure logic: src/mac/menubar.js draws it.
 import { agent, ago, countWords, reasonWord, stateWord } from './words.js';
 
-/** The icon has three flames, one for each agent cooking. */
-const FLAMES = 3;
+/** The icon has three bars, one for each agent cooking. */
+const BARS = 3;
 const MAX_ROWS = 6;
 const MAX_NOTE = 60;
 
@@ -39,12 +39,12 @@ export function menuBar({ counts, cards }, now) {
   list('needs-you', (c) => short((c.reason === 'question' && c.line) || reasonWord(c.reason)));
   list('cooking', (c) => `${short(c.line)}, ${ago(c.turnStartedAt ?? c.startedAt, now)}`);
   if (rows.length === 0) rows.push({ head: words.cooking });
-  rows.push({ gap: true }, { id: 'page', title: 'Open Kitchen', note: words['back-burner'] || undefined }, { gap: true });
+  rows.push({ gap: true }, { id: 'page', title: 'Open Kitchen', note: words.unfinished || undefined }, { gap: true });
 
-  const orders = cards.filter((c) => c.kind === 'order' && c.state === 'cooking').length;
-  rows.push({ id: 'quit', title: orders ? `Close Kitchen and stop ${orders === 1 ? 'its order' : `${orders} orders`}` : 'Close Kitchen' });
+  const tasks = cards.filter((c) => c.kind === 'task' && c.state === 'cooking').length;
+  rows.push({ id: 'quit', title: tasks ? `Close Kitchen and stop ${tasks === 1 ? 'its task' : `${tasks} tasks`}` : 'Close Kitchen' });
   return {
-    lit: Math.min(FLAMES, counts.cooking),
+    lit: Math.min(BARS, counts.cooking),
     waiting: counts['needs-you'],
     label: `Kitchen: ${[words['needs-you'], words.cooking.toLowerCase()].filter(Boolean).join(', ')}`,
     rows,

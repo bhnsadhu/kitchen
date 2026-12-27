@@ -23,15 +23,15 @@ const board = (...cards) => ({ counts: countStates(cards), cards: sortCards(card
 const lines = (...cards) => menuBar(board(...cards), NOW).rows.map((/** @type {any} */ r) => (r.gap ? '-' : r.head ? `# ${r.head}` : [r.id, r.title, r.note].filter(Boolean).join(' | ')));
 
 test('the menu lists who needs you, then who is cooking', () => {
-  const m = menuBar(board(card({ project: 'web' }), card({ project: 'api', tool: 'codex', state: 'needs-you', reason: 'question', line: 'Card, or store credit?' }), card({ project: 'old', state: 'back-burner' }), card({ project: 'gone', state: 'done' })), NOW);
+  const m = menuBar(board(card({ project: 'web' }), card({ project: 'api', tool: 'codex', state: 'needs-you', reason: 'question', line: 'Card, or store credit?' }), card({ project: 'old', state: 'unfinished' }), card({ project: 'gone', state: 'done' })), NOW);
   assert.deepEqual([m.lit, m.waiting, m.label], [1, 1, 'Kitchen: 1 needs you, 1 cooking']);
   assert.deepEqual(m.rows, [
     { head: 'Needs you' },
-    { id: 'claude-code:api', title: 'api', note: 'Card, or store credit?', who: 'Codex', color: '#6cacff' },
+    { id: 'claude-code:api', title: 'api', note: 'Card, or store credit?', who: 'Codex', color: '#2ee6b6' },
     { head: 'Cooking' },
-    { id: 'claude-code:web', title: 'web', note: 'Editing server.js, 12 min', who: 'Claude Code', color: '#ff9257' },
+    { id: 'claude-code:web', title: 'web', note: 'Editing server.js, 12 min', who: 'Claude Code', color: '#ff8a4c' },
     { gap: true },
-    { id: 'page', title: 'Open Kitchen', note: '1 on the back burner' },
+    { id: 'page', title: 'Open Kitchen', note: '1 unfinished' },
     { gap: true },
     { id: 'quit', title: 'Close Kitchen' },
   ]);
@@ -47,7 +47,7 @@ test('a plan or a permission says what it waits for, not the last thing the agen
   assert.deepEqual(lines(card({ project: 'a', state: 'needs-you', reason: 'plan', line: said }), card({ project: 'b', state: 'needs-you', reason: 'approval', line: said })).slice(1, 3), ['claude-code:a | a | Wants you to approve its plan', 'claude-code:b | b | Waiting for your OK']);
 });
 
-test('a busy kitchen stays short: three flames, six rows, one line each', () => {
+test('a busy day stays short: three bars, six rows, one line each', () => {
   const many = Array.from({ length: 9 }, (_, i) => card({ project: `p${i}`, line: 'Reading every file in the project to find out where it goes wrong' }));
   const m = menuBar(board(...many), NOW);
   assert.equal(m.lit, 3);
@@ -57,10 +57,10 @@ test('a busy kitchen stays short: three flames, six rows, one line each', () => 
   assert.match(rows[1], /\| Reading every file in the project to find out where it goes…, 12 min$/);
 });
 
-test('closing says when it would stop an order', () => {
-  const order = (/** @type {string} */ project) => card({ id: `order:${project}`, project, kind: 'order' });
-  assert.equal(lines(order('a')).at(-1), 'quit | Close Kitchen and stop its order');
-  assert.equal(lines(order('a'), order('b')).at(-1), 'quit | Close Kitchen and stop 2 orders');
+test('closing says when it would stop a task', () => {
+  const task = (/** @type {string} */ project) => card({ id: `task:${project}`, project, kind: 'task' });
+  assert.equal(lines(task('a')).at(-1), 'quit | Close Kitchen and stop its task');
+  assert.equal(lines(task('a'), task('b')).at(-1), 'quit | Close Kitchen and stop 2 tasks');
 });
 
 test('only a Mac with someone in front of it gets the icon', () => {
@@ -135,11 +135,19 @@ test('"Close Kitchen" ends the program, even with the page open', { skip: proces
   assert.match(await page.text(), /^event: hello$/m, 'the page heard the goodbye, not a dropped line');
 });
 
-test('the Mac script draws the same mark as the page', async () => {
-  const [mark, mac] = await Promise.all([readFile(new URL('../ui/icon.svg', import.meta.url), 'utf8'), readFile(script, 'utf8')]);
-  const paths = [...mark.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(paths.length, 3);
+test('the website shows the icon the Mac script draws', async () => {
+  const [page, mac] = await Promise.all([readFile(new URL('../site/index.html', import.meta.url), 'utf8'), readFile(script, 'utf8')]);
+  const icon = /** @type {RegExpMatchArray} */ (page.match(/id="in-bar"[\s\S]*?<\/svg>/))[0];
+  const paths = [...icon.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(paths.length, 4, 'three bars and the chevron');
   for (const d of paths) assert.ok(mac.includes(`'${d}'`), d);
+});
+
+test('the mark is the same K everywhere', async () => {
+  const [icon, ...rest] = await Promise.all(['ui/icon.svg', 'ui/index.html', 'site/index.html', 'ui/poster.js'].map((p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8')));
+  const paths = [...icon.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).slice(1);
+  assert.equal(paths.length, 2, 'a cursor and a chevron, after the black behind them');
+  for (const file of rest) for (const d of paths) assert.ok(file.includes(d), d);
 });
 
 test('the Mac script quits when Kitchen does', { skip: process.platform !== 'darwin' && 'needs a Mac', timeout: 10_000 }, async () => {
@@ -164,14 +172,20 @@ test('macOS builds the icon and the menu', { skip: process.platform !== 'darwin'
         rows.push(it.isSeparatorItem ? '-' : [it.title.js, it.image.isNil() ? '' : it.toolTip.js, it.isEnabled ? it.representedObject.js : 'heading'].filter(Boolean).join(' | '));
       }
       const sizes = [[0, 0], [3, 0], [1, 2], [3, 12]].map(([lit, waiting]) => { const i = icon(lit, waiting); return [i.size.width, i.size.height, i.isTemplate]; });
-      // How solid the middle flame, a side one and an empty corner are, with 0 to 3 lit.
-      const solid = [0, 1, 2, 3].map((lit) => { const px = icon(lit, 0).representations.objectAtIndex(0); return [[17, 10], [8, 16], [0, 0]].map(([x, y]) => +px.colorAtXY(x, y).alphaComponent.toFixed(1)); });
-      return JSON.stringify({ rows, sizes, solid });
+      // How solid each bar, the first one first, the chevron and the gap between two bars are, with 0 to 3 lit.
+      const see = (image, spots) => { const px = image.representations.objectAtIndex(0); return spots.map(([x, y]) => +px.colorAtXY(x, y).alphaComponent.toFixed(1)); };
+      const solid = [0, 1, 2, 3].map((lit) => see(icon(lit, 0), [[23, 8], [13, 18], [3, 18], [34, 18], [18, 18]]));
+      // The number is cut out of a solid block.
+      const block = icon(1, 1).representations.objectAtIndex(0);
+      let [full, holes] = [0, 0];
+      for (let x = 54; x < 82; x++) for (let y = 4; y < 32; y++) block.colorAtXY(x, y).alphaComponent > 0.9 ? full++ : holes++;
+      return JSON.stringify({ rows, sizes, solid, full, holes });
     }`;
   const got = JSON.parse(execFileSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', probe, JSON.stringify(menu)], { encoding: 'utf8' }));
   const plain = got.rows.map((/** @type {string} */ r) => r.replace(/: .*? \|/, ' |'));
   assert.deepEqual(plain, ['Needs you | heading', 'api | Claude Code | claude-code:api', 'Cooking | heading', 'café | Claude Code | claude-code:café', '-', 'Open Kitchen | page', '-', 'Close Kitchen | quit']);
-  assert.deepEqual(got.solid, [[0.3, 0.3, 0], [1, 0.3, 0], [1, 1, 0], [1, 1, 0]], 'a flame lights for each agent');
+  assert.deepEqual(got.solid, [[0.3, 0.3, 0.3, 1, 0], [1, 0.3, 0.3, 1, 0], [1, 1, 0.3, 1, 0], [1, 1, 1, 1, 0]], 'a bar lights for each agent');
+  assert.ok(got.holes > 50 && got.full > got.holes * 3, `${got.full} solid, ${got.holes} not`);
   const widths = got.sizes.map((/** @type {any[]} */ s) => s[0]);
   assert.deepEqual(got.sizes.map((/** @type {any[]} */ s) => s.slice(1)), Array(4).fill([18, true]));
   assert.ok(widths[0] === widths[1] && widths[1] < widths[2] && widths[2] < widths[3], widths.join(' '));

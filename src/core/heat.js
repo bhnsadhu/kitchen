@@ -1,7 +1,6 @@
 // @ts-check
-// When your agents cook: every half hour of the day, how much of it was spent
-// working, over the last day, week or month. From that comes the kind of
-// kitchen you run.
+// When your agents cook: every half hour of the last day, week or month, how
+// much of it was spent working. From that comes one sentence about them.
 
 /** Silence longer than this isn't counted. The computer slept, or the chat was left hanging. */
 export const QUIET_MS = 10 * 60_000;
@@ -13,17 +12,18 @@ export const SLOTS = 48;
  * @typedef {{ tool: string, spans: number[][], prompts: number[] }} Work
  */
 /** A day by the computer's own clock. @typedef {{ from: number, to: number }} Day */
-/** @typedef {'breakfast' | 'lunch' | 'dinner' | 'night' | 'all'} Shift */
+/** @typedef {'morning' | 'afternoon' | 'evening' | 'night' | 'always'} When */
 /**
  * @typedef {object} Heat
  * @property {number} days
  * @property {Record<string, number[]>} minutes  per agent, minutes cooked in each half hour of the day, all days added up. Two chats at once count twice.
+ * @property {Record<string, number[][]>} grid  the same minutes day by day, oldest day first
  * @property {number} total  all of it, in ms
  * @property {number} most   most chats cooking at the same moment
  * @property {number} alone  longest stretch something cooked without you typing, in ms
  * @property {number} chats  how many chats cooked at all
- * @property {number} peak   the hottest half hour, 0 to 47. -1 when nothing cooked.
- * @property {Shift | null} shift
+ * @property {number} peak   the busiest half hour of the day, 0 to 47. -1 when nothing cooked.
+ * @property {When | null} when
  */
 
 /** Follows one chat's log and keeps the stretches it was working. */
@@ -93,8 +93,8 @@ export function lastDays(now, count) {
 export function heat(works, days) {
   const from = days[0].from;
   const to = days[days.length - 1].to;
-  /** @type {Record<string, number[]>} */
-  const minutes = {};
+  /** @type {Record<string, number[][]>} */
+  const grid = {};
   /** @type {number[][]} */
   const edges = [];
   /** @type {number[][]} */
@@ -105,13 +105,14 @@ export function heat(works, days) {
     const spans = w.spans.map(([a, b]) => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a);
     if (!spans.length) continue;
     chats++;
-    const row = (minutes[w.tool] ??= new Array(SLOTS).fill(0));
+    const rows = (grid[w.tool] ??= days.map(() => new Array(SLOTS).fill(0)));
     for (const [a, b] of spans) {
       total += b - a;
       edges.push([a, 1], [b, -1]);
       all.push([a, b]);
-      for (const day of days) {
+      for (const [d, day] of days.entries()) {
         if (day.to <= a || day.from >= b) continue;
+        const row = rows[d];
         // On the day the clocks change, a slot is a little longer or shorter.
         const step = (day.to - day.from) / SLOTS;
         for (let i = Math.max(0, Math.floor((a - day.from) / step)); i < SLOTS && day.from + i * step < b; i++) row[i] += Math.max(0, Math.min(b, day.from + (i + 1) * step) - Math.max(a, day.from + i * step)) / 60_000;
@@ -134,9 +135,11 @@ export function heat(works, days) {
     }
     alone = Math.max(alone, b - since);
   }
-  for (const row of Object.values(minutes)) row.forEach((m, i) => (row[i] = Math.round(m * 10) / 10));
+  const round = (/** @type {number} */ m) => Math.round(m * 10) / 10;
+  const minutes = Object.fromEntries(Object.entries(grid).map(([tool, rows]) => [tool, Array.from({ length: SLOTS }, (_, i) => round(rows.reduce((sum, row) => sum + row[i], 0)))]));
+  for (const row of Object.values(grid).flat()) row.forEach((m, i) => (row[i] = round(m)));
   const sum = together(minutes);
-  return { days: days.length, minutes, total, most, alone, chats, peak: total ? sum.indexOf(Math.max(...sum)) : -1, shift: shiftOf(sum) };
+  return { days: days.length, minutes, grid, total, most, alone, chats, peak: total ? sum.indexOf(Math.max(...sum)) : -1, when: whenOf(sum) };
 }
 
 /** All agents added up. @param {Record<string, number[]>} minutes */
@@ -146,48 +149,49 @@ export function together(minutes) {
   return sum;
 }
 
-/** What each part of the day is called, by the half hour it starts. "My agents live for the lunch rush." */
-export const SHIFTS = /** @type {Record<Shift, { name: string, agents: string, from: number, to: number }>} */ ({
-  breakfast: { name: 'Breakfast rush', agents: 'live for the', from: 10, to: 22 },
-  lunch: { name: 'Lunch rush', agents: 'live for the', from: 22, to: 32 },
-  dinner: { name: 'Dinner rush', agents: 'live for the', from: 32, to: 44 },
-  night: { name: 'Night shift', agents: 'work the', from: 44, to: 10 },
-  all: { name: '24-hour kitchen', agents: 'run a', from: 0, to: 48 },
+/** Each part of the day, by the half hour it starts, and how the sentence about it goes: "My agents cook at night." */
+export const WHEN = /** @type {Record<When, { name: string, says: [string, string], from: number, to: number }>} */ ({
+  morning: { name: 'Morning', says: ['cook in the', 'morning'], from: 10, to: 24 },
+  afternoon: { name: 'Afternoon', says: ['cook in the', 'afternoon'], from: 24, to: 34 },
+  evening: { name: 'Evening', says: ['cook in the', 'evening'], from: 34, to: 44 },
+  night: { name: 'Night', says: ['cook', 'at night'], from: 44, to: 10 },
+  always: { name: 'Nonstop', says: ['never stop', 'cooking'], from: 0, to: 48 },
 });
 
 /**
  * The part of the day that cooks the most. When every part does its share,
- * the kitchen never closes.
- * @param {number[]} sum  minutes per half hour @returns {Shift | null}
+ * they never stop.
+ * @param {number[]} sum  minutes per half hour @returns {When | null}
  */
-export function shiftOf(sum) {
+export function whenOf(sum) {
   const total = sum.reduce((a, b) => a + b, 0);
   if (!total) return null;
-  const parts = /** @type {[Shift, number][]} */ (
-    /** @type {Shift[]} */ (['breakfast', 'lunch', 'dinner', 'night']).map((name) => {
-      const { from, to } = SHIFTS[name];
+  const parts = /** @type {[When, number][]} */ (
+    /** @type {When[]} */ (['morning', 'afternoon', 'evening', 'night']).map((name) => {
+      const { from, to } = WHEN[name];
       return [name, sum.reduce((a, m, i) => a + ((from < to ? i >= from && i < to : i >= from || i < to) ? m : 0), 0)];
     })
   );
-  if (parts.every(([, m]) => m >= total * 0.15)) return 'all';
+  if (parts.every(([, m]) => m >= total * 0.15)) return 'always';
   return parts.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
 }
 
-/** The agents whose chats can be read, in the order their flames stand. */
-export const BURNS = ['claude-code', 'codex'];
+/** "Your agents cook at night." @param {When} when @param {'Your' | 'My'} whose */
+export const sentence = (when, whose) => `${whose} agents ${WHEN[when].says.join(' ')}.`;
+
+/** The agents whose chats can be read. */
+export const COOKS = ['claude-code', 'codex'];
 
 /**
- * How tall every flame on the dial burns: two for each half hour, one per
- * agent. The hottest half hour sets the scale, so a quiet month still has a
- * shape of its own.
- * @param {Record<string, number[]>} minutes
+ * One block for every half hour of every day. light: 0 for nothing, else 0.3
+ * to 1, the busiest one sets the scale. share: Claude Code's part of it.
+ * @param {Heat} heat @returns {{ light: number, share: number }[][]}
  */
-export function flamesOf(minutes) {
-  const rows = BURNS.map((tool) => minutes[tool] ?? []);
-  const hottest = Math.max(1, ...rows.flat());
-  const out = new Float32Array(SLOTS * 2);
-  for (let i = 0; i < SLOTS; i++) rows.forEach((row, k) => (out[i * 2 + k] = row[i] >= 0.5 ? 0.32 + 1.1 * (row[i] / hottest) ** 0.8 : 0));
-  return out;
+export function blocks(heat) {
+  const [claude, codex] = COOKS.map((tool) => heat.grid[tool] ?? []);
+  const both = Array.from({ length: heat.days }, (_, d) => Array.from({ length: SLOTS }, (_, i) => [claude[d]?.[i] ?? 0, codex[d]?.[i] ?? 0]));
+  const busiest = Math.max(1, ...both.flat().map(([a, b]) => a + b));
+  return both.map((row) => row.map(([a, b]) => ({ light: a + b >= 0.5 ? 0.3 + 0.7 * ((a + b) / busiest) ** 0.5 : 0, share: a + b ? a / (a + b) : 0 })));
 }
 
 /** "31h 12m". Past a hundred hours nobody counts the minutes. @param {number} ms */
@@ -213,6 +217,6 @@ export const span = (days) => (days === 1 ? 'today' : `in ${days} days`);
 /** What's worth telling about it, the total first. @param {Heat} heat @param {'you' | 'me'} who @param {string} [locale] */
 export const facts = (heat, who, locale) => [
   { value: spell(heat.total), label: `cooked ${span(heat.days)}` },
-  { value: clock(heat.peak, locale), label: 'the hottest half hour' },
+  { value: clock(heat.peak, locale), label: 'the busiest half hour' },
   heat.most > 1 ? { value: String(heat.most), label: 'cooking at the same time' } : { value: spell(heat.alone), label: `without ${who} typing` },
 ];

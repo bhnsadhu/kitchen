@@ -9,19 +9,20 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/board.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
     <header class="bar">
       <h1 class="mark">
-        <svg viewBox="8 6 48 50" width="26" height="27" aria-hidden="true"><path d="M32 9c4.4 8 5.4 13.5 5.4 18.5a5.4 5.4 0 0 1-10.8 0C26.6 22.5 27.6 17 32 9Z" /><path d="M19.5 17c4 6.2 4.8 10.4 4.6 14.2a4.7 4.7 0 0 1-9.3-.8c.2-4 1.7-8 4.7-13.4Z" /><path d="M44.5 17c-4 6.2-4.8 10.4-4.6 14.2a4.7 4.7 0 0 0 9.3-.8c-.2-4-1.7-8-4.7-13.4Z" /><ellipse cx="32" cy="43" rx="21" ry="8.5" fill="none" stroke="currentColor" stroke-width="5" /></svg>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 2h5.6v20H3z" /><path d="m21 3.2-9 8.8 9 8.8" fill="none" stroke="currentColor" stroke-width="5.4" /></svg>
         Kitchen
       </h1>
       <p class="counts" id="counts" role="status"></p>
       <fieldset class="looks" id="looks"><legend class="sr">View</legend></fieldset>
     </header>
     <main id="view"></main>
-    <form class="order" id="order"></form>
+    <form class="give" id="give"></form>
     <div class="toast" id="toast" role="status"></div>
     <dialog class="sheet" id="sheet" aria-labelledby="sheet-title"></dialog>
     <noscript>Kitchen needs JavaScript to show your agents.</noscript>

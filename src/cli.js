@@ -74,7 +74,7 @@ let c = palette(supportsColor());
 const HELP = () => `${MARK} ${c.bold('kitchen')}  see every coding agent on your computer in one place
 
   ${c.bold('kitchen')}                      open the board in your browser (also: kitchen ui)
-  ${c.bold('kitchen heat')}                 when your agents cook, hour by hour, and what kitchen that makes
+  ${c.bold('kitchen heat')}                 which hours of the day your agents cook
   ${c.bold('kitchen status')}               who's connected here, as text
   ${c.bold('kitchen demo')}                 watch three mock agents hand off a task (no accounts, $0)
   ${c.bold('kitchen init')}                 set up kitchen in this project
@@ -100,7 +100,7 @@ const COMMAND_HELP = {
   --no-open        don't open the page in your browser
   --no-menu-bar    no icon in the Mac menu bar
 
-Opens the board in your browser. On a Mac it's in your menu bar too: one flame
+Opens the board in your browser. On a Mac it's in your menu bar too: one bar
 for each agent cooking, and a number when that many need you. Click it to go
 straight to a chat.`,
   connect: `kitchen connect <agent> [options]
@@ -326,7 +326,7 @@ async function heat(app, flags) {
   if (flags.json) return json(found);
   out();
   out(indent(renderHeat(found, c), '  '));
-  if (found.shift) out(`\n  ${c.bold('kitchen')} ${c.dim('shows it as a ring of fire, with a picture and a clip to share.')}`);
+  if (found.when) out(`\n  ${c.bold('kitchen')} ${c.dim('draws it day by day, with a picture and a clip to share.')}`);
 }
 
 /**

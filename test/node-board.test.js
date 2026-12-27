@@ -127,7 +127,7 @@ test('a chat id that is not an id never reaches a command', async (t) => {
   assert.equal(resumeCommand({ tool: 'codex', sessionId: ID, startDir: "/a/it's here" }), `cd '/a/it'\\''s here' && codex resume ${ID}`);
 });
 
-test('orders leave a repo untouched unless it already uses Kitchen', async (t) => {
+test('tasks leave a repo untouched unless it already uses Kitchen', async (t) => {
   const { home, repo } = await setup(t, () => []);
   await projectStore(home, repo).init();
   assert.equal(existsSync(join(repo, '.kitchen')), false);
@@ -135,7 +135,7 @@ test('orders leave a repo untouched unless it already uses Kitchen', async (t) =
   assert.equal(projectStore(home, repo).base, join(repo, '.kitchen'));
 });
 
-test('the heat dial counts real chats, but not ones in temp folders', async (t) => {
+test('the heat counts real chats, but not ones in temp folders', async (t) => {
   const { dir, board, repo } = await setup(t, () => []);
   const now = Date.now();
   const log = async (/** @type {string} */ id, /** @type {string} */ cwd, /** @type {number} */ from) => {
@@ -149,5 +149,5 @@ test('the heat dial counts real chats, but not ones in temp folders', async (t) 
   const { week, month } = await board.heat();
   assert.deepEqual([week.total, week.chats], [10 * 60_000, 2]);
   assert.deepEqual(Object.keys(month.minutes), ['claude-code']);
-  assert.ok(month.shift);
+  assert.ok(month.when);
 });

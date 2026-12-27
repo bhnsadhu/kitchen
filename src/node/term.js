@@ -26,15 +26,16 @@ export function palette(on) {
     yellow: wrap('33', '39'),
     cyan: wrap('36', '39'),
     claude: wrap('38;5;209', '39'),
-    codex: wrap('38;5;75', '39'),
+    codex: wrap('38;5;43', '39'),
     /** Claude Code's part of a character on top of Codex's. */
-    claudeOnCodex: wrap('38;5;209;48;5;75', '39;49'),
+    claudeOnCodex: wrap('38;5;209;48;5;43', '39;49'),
   };
 }
 
 /** @typedef {ReturnType<typeof palette>} Palette */
 
-export const MARK = '◉';
+/** A cursor, like the bar of the K in the logo. */
+export const MARK = '▌';
 
 /**
  * @param {string} text

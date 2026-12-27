@@ -1,6 +1,6 @@
 // @ts-check
 // Everything on the board: chats from every agent on this computer plus the
-// orders Kitchen is running, with each project's git state.
+// tasks Kitchen is running, with each project's git state.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
@@ -27,9 +27,9 @@ const GIT_TTL_MS = 20_000;
 /** Claude Code clears its logs after 30 days, so there's no looking further back. */
 const HEAT_DAYS = 30;
 const RELAY_MARK = '# Kitchen relay:';
-/** A chat's or an order's id, like claude-code:1234. */
+/** A chat's or a task's id, like claude-code:1234. */
 export const CARD_ID = /^[a-z-]+:[\w.-]+$/i;
-/** What an order's agent is busy with, by role. @type {Record<string, string>} */
+/** What a task's agent is busy with, by role. @type {Record<string, string>} */
 const DOING = { plan: 'Planning', build: 'Building', review: 'Reviewing', fix: 'Fixing', ask: 'Answering' };
 
 /** @param {string} path */
@@ -138,7 +138,7 @@ export function createBoard(app, o = {}) {
     }
   };
 
-  /** Past orders, newest first, from every project Kitchen has run in. */
+  /** Past tasks, newest first, from every project Kitchen has run in. */
   const savedRuns = async () => {
     const base = join(home, 'projects');
     const names = await readdir(base).catch(() => /** @type {string[]} */ ([]));
@@ -157,13 +157,13 @@ export function createBoard(app, o = {}) {
     const ok = run.status === 'completed';
     const failed = run.steps.find((s) => s.error)?.error?.message;
     return {
-      id: `order:${run.id}`,
-      kind: 'order',
+      id: `task:${run.id}`,
+      kind: 'task',
       tool: step?.provider ?? 'kitchen',
       title: clean(run.task, 90),
       project: basename(run.cwd),
       path: run.cwd,
-      state: /** @type {import('../core/board.js').BoardState} */ (active ? 'cooking' : ok ? 'done' : 'back-burner'),
+      state: /** @type {import('../core/board.js').BoardState} */ (active ? 'cooking' : ok ? 'done' : 'unfinished'),
       reason: active ? 'working' : ok ? 'finished' : run.status === 'cancelled' ? 'interrupted' : run.status === 'running' ? 'stopped' : 'failed',
       line: active ? (DOING[step?.role ?? ''] ?? 'Working') : ok ? clean(run.steps.at(-1)?.output ?? '', 180) : failed ? clean(failed, 180) : 'Stopped before it finished.',
       steps: run.steps.map((s) => ({ role: s.role, tool: s.provider, status: s.status })),
@@ -192,7 +192,7 @@ export function createBoard(app, o = {}) {
     /** @type {Map<string, number>} */
     const roots = new Map();
     for (const s of [...claude.sessions, ...codex.sessions]) {
-      // Kitchen's own relay steps show up as orders, not as separate chats.
+      // Kitchen's own relay steps show up as tasks, not as separate chats.
       if (s.firstPrompt.startsWith(RELAY_MARK) || !s.startDir) continue;
       const dir = real(s.dir || s.startDir);
       if (isTemp(dir)) {

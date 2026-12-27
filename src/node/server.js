@@ -46,7 +46,7 @@ const CHECK_TTL_MS = 15_000;
 const BOARD_MS = 2000;
 /** With no page open, the menu bar can be a little behind. */
 const MENU_BAR_MS = 5000;
-const MAX_ORDERS = 4;
+const AT_ONCE = 4;
 
 const MIME = /** @type {Record<string, string>} */ ({
   '.html': 'text/html; charset=utf-8',
@@ -206,12 +206,12 @@ export function createUiServer(initialApp, opts = {}) {
   /** @type {Set<Res>} */
   const clients = new Set();
   /**
-   * Orders running now. One per project, so two agents never edit the same files.
-   * @typedef {{ id: string | null, root: string, controller: AbortController, done: Promise<unknown>, run: RunRecord | null }} Order
+   * Tasks being worked on now. One per project, so two agents never edit the same files.
+   * @typedef {{ id: string | null, root: string, controller: AbortController, done: Promise<unknown>, run: RunRecord | null }} Job
    */
-  /** @type {Set<Order>} */
-  const orders = new Set();
-  const board = createBoard(initialApp, { ...opts.board, runs: () => [...orders].flatMap((x) => (x.run ? [x.run] : [])) });
+  /** @type {Set<Job>} */
+  const jobs = new Set();
+  const board = createBoard(initialApp, { ...opts.board, runs: () => [...jobs].flatMap((x) => (x.run ? [x.run] : [])) });
   /** @typedef {Awaited<ReturnType<typeof board.snapshot>>} Snapshot */
   /** @type {Set<(data: Snapshot) => void>} */
   const watchers = new Set();
@@ -257,7 +257,7 @@ export function createUiServer(initialApp, opts = {}) {
     if (!boardTimer) lookIn(clients.size > 0 ? BOARD_MS : MENU_BAR_MS);
   };
 
-  const firstOrder = () => [...orders].find((x) => x.id)?.id ?? null;
+  const firstJob = () => [...jobs].find((x) => x.id)?.id ?? null;
 
   /** @param {RelayEvent} e */
   const relayEvent = (e) => {
@@ -353,7 +353,7 @@ export function createUiServer(initialApp, opts = {}) {
         connection: 'keep-alive',
         'x-content-type-options': 'nosniff',
       });
-      res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ activeRun: firstOrder() })}\n\n`);
+      res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ activeRun: firstJob() })}\n\n`);
       clients.add(res);
       lookIn(BOARD_MS);
       const beat = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
@@ -364,7 +364,7 @@ export function createUiServer(initialApp, opts = {}) {
       return;
     }
 
-    if (resource === 'status' && method === 'GET') return sendJson(res, 200, { ...(await statusSnapshot(app)), activeRun: firstOrder() });
+    if (resource === 'status' && method === 'GET') return sendJson(res, 200, { ...(await statusSnapshot(app)), activeRun: firstJob() });
 
     if (resource === 'heat' && method === 'GET') return sendJson(res, 200, await board.heat());
 
@@ -425,9 +425,9 @@ export function createUiServer(initialApp, opts = {}) {
         return sendJson(res, 200, run);
       }
       if (method === 'POST' && id && action === 'cancel') {
-        const order = [...orders].find((x) => x.id === id);
-        if (!order) throw new HttpError(409, 'That run is not running.');
-        order.controller.abort();
+        const job = [...jobs].find((x) => x.id === id);
+        if (!job) throw new HttpError(409, 'That run is not running.');
+        job.controller.abort();
         return sendJson(res, 202, { cancelling: id });
       }
       if (method === 'POST' && !id) return startRunFromApi(req, res);
@@ -498,17 +498,17 @@ export function createUiServer(initialApp, opts = {}) {
     /** @type {App} */
     const at = target ? { ...app, cwd: target, root: target, project: projectStore(app.home.home, target) } : app;
     const root = at.root ?? '';
-    const busy = [...orders].find((x) => x.root === root);
+    const busy = [...jobs].find((x) => x.root === root);
     if (busy) throw new HttpError(409, 'Kitchen is already cooking in this project. Wait for it or stop it first.', { activeRun: busy.id });
-    if (orders.size >= MAX_ORDERS) throw new HttpError(409, `Kitchen runs up to ${MAX_ORDERS} orders at once. Wait for one to finish.`);
+    if (jobs.size >= AT_ONCE) throw new HttpError(409, `Kitchen works on up to ${AT_ONCE} tasks at once. Wait for one to finish.`);
     const dryRun = optBool(body.dryRun, 'dryRun') ?? false;
     // Claim the slot before any await, so two quick requests can't both start.
     const controller = new AbortController();
-    /** @type {Order} */
+    /** @type {Job} */
     const current = { id: null, root, controller, done: Promise.resolve(), run: null };
-    if (!dryRun) orders.add(current);
+    if (!dryRun) jobs.add(current);
     const release = () => {
-      orders.delete(current);
+      jobs.delete(current);
     };
     /** @type {Parameters<typeof startRun>[1]} */
     let options;
@@ -645,14 +645,14 @@ export function createUiServer(initialApp, opts = {}) {
     async close() {
       watchers.clear();
       if (boardTimer) clearTimeout(boardTimer);
-      for (const x of orders) x.controller.abort();
-      await Promise.all([...orders].map((x) => x.done.catch(() => {})));
+      for (const x of jobs) x.controller.abort();
+      await Promise.all([...jobs].map((x) => x.done.catch(() => {})));
       for (const res of clients) res.end();
       clients.clear();
       await new Promise((r) => server.close(() => r(undefined)));
     },
     get activeRun() {
-      return firstOrder();
+      return firstJob();
     },
   };
 }

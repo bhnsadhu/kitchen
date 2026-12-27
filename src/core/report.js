@@ -3,7 +3,7 @@ import { formatMeasured, formatTotal } from './measure.js';
 import { billingLabel, totalUsage, billedSummary, formatBilled, coveredByPlan } from './usage.js';
 import { evaluateBudget, formatLimit } from './budget.js';
 import { runBilled } from './relay.js';
-import { BURNS, facts, quarter, SHIFTS, SLOTS, span } from './heat.js';
+import { COOKS, facts, quarter, sentence, SLOTS, span } from './heat.js';
 
 /** @typedef {import('./relay.js').RunRecord} RunRecord */
 /** @typedef {import('./budget.js').Connection} Connection */
@@ -157,19 +157,19 @@ export function renderUsage(summary, windowHours = 24) {
 const EIGHTHS = [...' ▁▂▃▄▅▆▇█'];
 
 /**
- * The heat dial as text: midnight on the left, a column for every half hour,
+ * When they cook, as text: midnight on the left, a column for every half hour,
  * Claude Code at the bottom of it and Codex on top.
  * @param {import('./heat.js').Heat} heat
  * @param {import('../node/term.js').Palette} c
  * @param {{ rows?: number, locale?: string }} [o]
  */
 export function renderHeat(heat, c, { rows = 5, locale } = {}) {
-  if (!heat.shift) return `Nothing cooked ${span(heat.days)}. Start a chat in Claude Code or Codex and look again.`;
-  const [claude, codex] = BURNS.map((tool) => heat.minutes[tool] ?? new Array(SLOTS).fill(0));
-  const hottest = Math.max(...claude.map((m, i) => m + codex[i]));
+  if (!heat.when) return `Nothing cooked ${span(heat.days)}. Start a chat in Claude Code or Codex and look again.`;
+  const [claude, codex] = COOKS.map((tool) => heat.minutes[tool] ?? new Array(SLOTS).fill(0));
+  const busiest = Math.max(...claude.map((m, i) => m + codex[i]));
   const columns = claude.map((m, i) => {
     const both = m + codex[i];
-    const tall = both > 0 ? Math.max(1, Math.round((both / hottest) ** 0.8 * rows * 8)) : 0;
+    const tall = both > 0 ? Math.max(1, Math.round((both / busiest) ** 0.8 * rows * 8)) : 0;
     return { tall, split: Math.round(tall * (m / (both || 1))) };
   });
   const cell = (/** @type {number} */ tall, /** @type {number} */ split) => {
@@ -178,11 +178,10 @@ export function renderHeat(heat, c, { rows = 5, locale } = {}) {
     if (split > 0 && split < 8 && tall >= 8) return c.on ? c.claudeOnCodex(EIGHTHS[split]) : block;
     return split * 2 >= Math.min(8, tall) ? c.claude(block) : c.codex(block);
   };
-  const { name, agents } = SHIFTS[heat.shift];
   const told = facts(heat, 'you', locale);
   const wide = Math.max(...told.map((f) => f.value.length));
   return [
-    `Your agents ${agents} ${c.bold(name)}`,
+    c.bold(sentence(heat.when, 'Your')),
     '',
     ...Array.from({ length: rows }, (_, i) => columns.map(({ tall, split }) => cell(tall - (rows - 1 - i) * 8, split - (rows - 1 - i) * 8)).join('').trimEnd()),
     c.dim([0, 1, 2, 3].map((i) => quarter((i * SLOTS) / 4, locale).padEnd(SLOTS / 4)).join('').trimEnd()),

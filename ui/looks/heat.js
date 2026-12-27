@@ -1,148 +1,144 @@
 // @ts-check
-// The heat dial: which half hours of the day your agents cook in, and what
-// kind of kitchen that makes yours.
-import { facts, flamesOf, quarter, SHIFTS, SLOTS, span, spell, together } from '/core/heat.js';
-import { h, api } from '../kit.js';
-import { canRecord, clip, picture } from '../poster.js';
-import { createStove, distanceFor, FIRES, FOV, Ring } from '../stove.js';
+// When your agents cook: the poster itself, alive, next to the numbers behind
+// it and the ways to share it.
+import { clock, COOKS, facts, SLOTS, span, spell } from '/core/heat.js';
+import { agent, api, h } from '../kit.js';
+import { canRecord, clip, createPoster, fileName, PAGE, picture } from '../poster.js';
+
+/** @typedef {import('../../src/core/heat.js').Heat} Heat */
 
 const WINDOWS = { month: '30 days', week: '7 days', day: 'Today' };
 /** Look again this often while it's open. */
 const AGAIN_MS = 60_000;
-/** Less than this isn't a shape yet. */
+/** Less than this isn't a pattern yet. */
 const ENOUGH_MS = 60_000;
+const FPS = 30;
 
 /** @param {HTMLElement} root @param {{ toast: (text: string) => void }} actions */
 export function mountHeat(root, { toast }) {
-  const canvas = /** @type {HTMLCanvasElement} */ (h('canvas', { 'aria-hidden': 'true' }));
-  const count = h('p', { class: 'heat-count', 'aria-hidden': 'true' });
-  const name = h('div', { class: 'heat-name' });
-  const middle = h('div', { class: 'heat-middle' }, count, name);
-  const hours = Array.from({ length: 4 }, (_, i) => h('span', { class: 'heat-hour', 'aria-hidden': 'true' }, quarter((i * SLOTS) / 4)));
-  const told = h('dl', { class: 'heat-facts' });
+  const spotText = h('p', { class: 'sr', id: 'heat-keys' }, 'The arrow keys move from one half hour to the next.');
+  const stage = h('div', { class: 'heat-stage' }, h('p', { class: 'dim' }, 'Reading your chats…'));
+  const title = h('h2', {});
+  const rows = h('dl', { class: 'heat-who' });
   const range = h('fieldset', { class: 'looks heat-range' }, h('legend', { class: 'sr' }, 'How far back'));
   const copy = /** @type {HTMLButtonElement} */ (h('button', { class: 'main', type: 'button' }, 'Copy picture'));
-  const save = /** @type {HTMLButtonElement} */ (h('button', { type: 'button' }, 'Save picture'));
-  const film = /** @type {HTMLButtonElement} */ (h('button', { type: 'button' }, 'Save clip'));
-  const share = h('div', { class: 'heat-share' }, ...(canRecord() ? [film] : []), save, copy);
-  const stage = h('div', { class: 'heat' }, canvas, middle, ...hours, told, h('div', { class: 'heat-bar' }, range, share));
-  root.append(stage);
+  const save = /** @type {HTMLButtonElement} */ (h('button', { class: 'plain', type: 'button' }, 'Save picture'));
+  const film = /** @type {HTMLButtonElement} */ (h('button', { class: 'plain', type: 'button' }, 'Save clip'));
+  const buttons = [copy, save, ...(canRecord() ? [film] : [])];
+  const share = h('div', { class: 'heat-share' }, h('div', { class: 'heat-buttons' }, ...buttons), h('p', { class: 'dim' }, 'Made on this computer. Nothing is uploaded, and there are no project names on it.'));
+  const page = h('div', { class: 'heat' }, stage, h('div', { class: 'heat-side' }, range, h('div', { class: 'heat-numbers', 'aria-live': 'polite' }, title, rows), share), spotText);
+  root.append(page);
 
-  /** @type {ReturnType<typeof createStove>} */
-  let stove = null;
-  try {
-    stove = createStove(canvas);
-  } catch (e) {
-    console.warn('Kitchen: the heat dial could not start.', e);
-  }
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const ring = new Ring();
   let window_ = localStorage.getItem('kitchen.window') ?? 'month';
   if (!(window_ in WINDOWS)) window_ = 'month';
   /** @type {any} */
   let data = null;
+  /** @type {import('../poster.js').Poster | null} */
+  let poster = null;
+  /** @type {import('../poster.js').Spot | null} the half hour someone points at */
+  let at = null;
   let asked = 0;
-  let frame = 0;
-  let last = performance.now();
-  let time = 0;
+  let drawn = 0;
   let gone = false;
-  let place = { r: 200, x: 0, y: 0 };
-  /** @type {number[]} minutes per half hour, for the numbers that count up */
-  let sum = new Array(SLOTS).fill(0);
-  const draft = { x: 0, z: 0, power: 0, px: 0, py: 0 };
+  let frame = 0;
+  let last = 0;
 
-  const now = () => /** @type {import('../../src/core/heat.js').Heat} */ (data[window_]);
+  const now = () => /** @type {Heat} */ (data[window_]);
   const enough = () => data && now().total >= ENOUGH_MS;
 
-  const measure = () => {
-    const w = stage.clientWidth;
-    const below = stage.clientHeight - told.offsetTop;
-    const tall = stage.clientHeight - below;
-    const r = Math.max(60, Math.min((w - 24) / 2 / 1.72, (tall - 8) / 2 / 1.72));
-    place = { r, x: w / 2, y: tall / 2 };
-    stage.style.setProperty('--r', `${r}px`);
-    // A small dial has room for two of its four hours.
-    stage.classList.toggle('is-small', r < 140);
-    middle.style.top = `${place.y}px`;
-    hours.forEach((el, i) => {
-      const turn = (i / 4) * Math.PI * 2;
-      el.style.transform = `translate(${place.x + Math.sin(turn) * r * 0.73}px, ${place.y - Math.cos(turn) * r * 0.79}px) translate(-50%, -50%)`;
-    });
-    if (calm.matches) draw(0);
+  // ── the numbers ──
+  const tell = () => {
+    const heat = now();
+    const spot = at && poster?.has(at) ? at : null;
+    title.textContent = !spot || !poster ? span(heat.days).replace(/^./, (x) => x.toUpperCase()) : `${poster.dateOf(spot.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${clock(spot.slot)}`;
+    rows.replaceChildren(
+      ...COOKS.map((tool) => {
+        const minutes = spot ? heat.grid[tool]?.[spot.day]?.[spot.slot] ?? 0 : (heat.minutes[tool] ?? []).reduce((a, m) => a + m, 0);
+        return h('div', { style: `--agent:${agent(tool).color}`, class: minutes >= 0.5 ? '' : 'is-none' }, h('dt', {}, agent(tool).name), h('dd', {}, minutes >= 0.5 ? spell(Math.round(minutes) * 60_000) : 'Nothing'));
+      }),
+    );
   };
-  const size = new ResizeObserver(measure);
-  size.observe(stage);
+  /** @param {import('../poster.js').Spot | null} next */
+  const point = (next) => {
+    if (next?.day === at?.day && next?.slot === at?.slot) return;
+    at = next;
+    tell();
+    if (calm.matches) poster?.live(0, 0, at);
+  };
 
-  /** @param {number} dt */
-  const draw = (dt) => {
-    time += dt;
-    ring.step(calm.matches ? 60 : dt);
-    const done = ring.hand >= 1;
-    stage.classList.toggle('is-named', done);
-    if (enough() && !done) count.textContent = spell(sum.reduce((a, m, i) => a + m * Math.min(1, Math.max(0, ring.hand * SLOTS - i)), 0) * 60_000);
-    if (!stove) return;
-    const w = stage.clientWidth;
-    const tall = stage.clientHeight;
-    draft.power *= Math.exp(-dt * 2.6);
-    stove.render({
-      t: calm.matches ? 2 : time,
-      camera: { at: [0, 0, 0], dist: distanceFor(tall, place.r), pitch: Math.PI / 2, yaw: 0, fov: FOV, shift: [(place.x - w / 2) / (w / 2), (tall / 2 - place.y) / (tall / 2)] },
-      dial: { x: 0, z: 0, r: 1, heights: ring.heights, fires: [FIRES['claude-code'], FIRES.codex], calm: calm.matches ? 1 : 0 },
-      draft: [draft.x, draft.z, 0.6, draft.power],
+  // ── the poster ──
+  /** Real pixels per unit of the poster. */
+  const scaleOf = () => Math.min(2, Math.max(0.5, Math.round(((stage.clientHeight / PAGE.h) * (devicePixelRatio || 1)) * 8) / 8));
+  let scale = 0;
+  const draw = async () => {
+    const mine = ++drawn;
+    const heat = now();
+    for (const b of buttons) b.disabled = !enough();
+    if (!enough()) {
+      poster = null;
+      stage.replaceChildren(h('div', { class: 'quiet' }, h('h2', {}, 'Nothing cooked'), h('p', {}, `${window_ === 'day' ? 'Not yet today' : `Not ${span(heat.days)}`}. Your chats in Claude Code and Codex show up here once they have worked for a minute.`)));
+      return tell();
+    }
+    scale = scaleOf();
+    const next = await createPoster(heat, { now: data.now, scale });
+    if (mine !== drawn || gone) return;
+    poster = next;
+    const { canvas } = next;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', [next.sentence, ...facts(heat, 'me').map((f) => `${f.value} ${f.label}.`)].join(' '));
+    canvas.setAttribute('aria-describedby', 'heat-keys');
+    canvas.addEventListener('pointermove', (e) => {
+      const box = canvas.getBoundingClientRect();
+      point(next.find((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height));
     });
-    const under = stove.ground(draft.px, draft.py);
-    if (under) [draft.x, draft.z] = under;
+    canvas.addEventListener('pointerleave', () => point(null));
+    canvas.addEventListener('blur', () => point(null));
+    canvas.addEventListener('keydown', (e) => {
+      const by = /** @type {Record<string, number[]>} */ ({ ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] })[e.key];
+      if (e.key === 'Escape') return point(null);
+      if (!by) return;
+      e.preventDefault();
+      const from = at ?? next.last();
+      const to = at ? { day: from.day + by[0], slot: from.slot + by[1] } : from;
+      if (to.slot < 0) [to.day, to.slot] = [to.day - 1, SLOTS - 1];
+      if (to.slot >= SLOTS) [to.day, to.slot] = [to.day + 1, 0];
+      if (next.has(to)) point(to);
+    });
+    const had = document.activeElement?.parentElement === stage;
+    stage.replaceChildren(canvas);
+    if (had) canvas.focus();
+    next.live(0, 0, at);
+    tell();
   };
   /** @param {number} t */
   const tick = (t) => {
     frame = requestAnimationFrame(tick);
-    if (document.hidden || calm.matches) return;
-    // Full speed while the fire runs round, then as slow as the stove.
-    if (ring.hand >= 1 && t - last < (document.hasFocus() ? 30 : 64)) return;
-    const dt = Math.min(0.1, (t - last) / 1000);
+    if (document.hidden || calm.matches || !poster || t - last < 1000 / (document.hasFocus() ? FPS : 12) - 4) return;
+    const dt = Math.min(0.12, (t - last) / 1000);
     last = t;
-    draw(dt);
+    poster.live(dt, t / 1000, at);
   };
   frame = requestAnimationFrame(tick);
-  stage.addEventListener('pointermove', (e) => {
-    const box = canvas.getBoundingClientRect();
-    draft.px = e.clientX - box.left;
-    draft.py = e.clientY - box.top;
-    draft.power = Math.min(1.1, draft.power + Math.hypot(e.movementX, e.movementY) * 0.009);
+  let settle = 0;
+  const size = new ResizeObserver(() => {
+    clearTimeout(settle);
+    settle = window.setTimeout(() => poster && scaleOf() !== scale && draw(), 200);
   });
-
-  /** @param {boolean} again  the same dial with newer numbers doesn't start over */
-  const show = (again) => {
-    const heat = now();
-    const ok = enough();
-    for (const b of [copy, save, film]) b.disabled = !ok;
-    name.dataset.shift = (ok && heat.shift) || '';
-    if (ok) {
-      const { name: words, agents } = SHIFTS[/** @type {import('../../src/core/heat.js').Shift} */ (heat.shift)];
-      name.replaceChildren(h('p', {}, `Your agents ${agents}`), h('h2', {}, ...words.split(' ').flatMap((x, i) => (i ? [h('br'), x] : [x]))));
-      told.replaceChildren(...facts(heat, 'you').map(({ value, label }) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
-    } else {
-      name.replaceChildren(h('h2', { class: 'heat-none' }, 'Nothing cooked', h('br'), window_ === 'day' ? 'yet today' : span(heat.days)));
-      told.replaceChildren();
-    }
-    sum = together(heat.minutes);
-    const heights = flamesOf(ok ? heat.minutes : {});
-    if (again && ring.hand >= 1) {
-      ring.to.set(heights);
-      ring.from.set(heights);
-    } else if (!again) ring.show(heights);
-    measure();
-  };
+  size.observe(stage);
 
   const load = async () => {
     asked = Date.now();
     try {
       const next = await api('GET', 'heat');
       if (gone) return;
-      const again = data !== null;
+      // The same numbers don't need a new poster.
+      const same = data && JSON.stringify(data[window_]) === JSON.stringify(next[window_]) && Math.floor(data.now / 1_800_000) === Math.floor(next.now / 1_800_000);
       data = next;
-      show(again);
+      if (!same) await draw();
     } catch (e) {
+      if (!data) stage.replaceChildren();
       toast(e instanceof Error ? e.message : String(e));
     }
   };
@@ -150,11 +146,12 @@ export function mountHeat(root, { toast }) {
   for (const [id, label] of Object.entries(WINDOWS))
     range.append(h('label', {}, h('input', { type: 'radio', name: 'window', value: id, checked: id === window_, onchange: () => {
       window_ = id;
+      at = null;
       localStorage.setItem('kitchen.window', id);
-      if (data) show(false);
+      if (data) draw().catch((e) => toast(e.message));
     } }), h('span', {}, label)));
 
-  const file = (/** @type {string} */ kind) => `kitchen-${SHIFTS[/** @type {import('../../src/core/heat.js').Shift} */ (now().shift)].name.toLowerCase().replaceAll(' ', '-')}.${kind}`;
+  // ── sharing ──
   const download = (/** @type {Blob} */ blob, /** @type {string} */ as) => {
     const url = URL.createObjectURL(blob);
     /** @type {HTMLAnchorElement} */ (h('a', { href: url, download: as })).click();
@@ -170,21 +167,22 @@ export function mountHeat(root, { toast }) {
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e));
     }
-    button.disabled = false;
+    button.disabled = !enough();
     button.textContent = label;
   };
   copy.addEventListener('click', () => work(copy, 'Drawing it…', async () => {
     // Safari wants the promise itself, straight from the click.
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture(now()) })]);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture(now(), data.now) })]);
     return 'Copied. Paste it anywhere.';
   }));
   save.addEventListener('click', () => work(save, 'Drawing it…', async () => {
-    download(await picture(now()), file('png'));
+    download(await picture(now(), data.now), fileName(now(), 'png'));
     return 'Saved to your downloads.';
   }));
   film.addEventListener('click', () => work(film, 'Filming…', async () => {
-    const blob = await clip(now(), (share) => (film.textContent = `Filming… ${Math.max(0, Math.ceil((1 - share) * 7))}`));
-    download(blob, file(blob.type.includes('mp4') ? 'mp4' : 'webm'));
+    const heat = now();
+    const blob = await clip(heat, (left) => (film.textContent = `Filming… ${left}`), data.now);
+    download(blob, fileName(heat, blob.type.includes('mp4') ? 'mp4' : 'webm'));
     return 'Saved to your downloads.';
   }));
 
@@ -195,9 +193,9 @@ export function mountHeat(root, { toast }) {
     destroy() {
       gone = true;
       clearInterval(timer);
+      clearTimeout(settle);
       cancelAnimationFrame(frame);
       size.disconnect();
-      stove?.destroy();
       root.replaceChildren();
     },
   };

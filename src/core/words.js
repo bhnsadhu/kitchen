@@ -1,17 +1,18 @@
 // @ts-check
 // The words and colours Kitchen uses for agents, on the page and in the menu bar.
 
+/** Chosen to be told apart by colour-blind people too, on black. */
 const AGENTS = /** @type {Record<string, { name: string, color: string }>} */ ({
-  'claude-code': { name: 'Claude Code', color: '#ff9257' },
-  codex: { name: 'Codex', color: '#6cacff' },
-  gemini: { name: 'Gemini CLI', color: '#b39bff' },
-  cursor: { name: 'Grok Build', color: '#6fe0b4' },
-  mock: { name: 'Mock agent', color: '#8fdd80' },
+  'claude-code': { name: 'Claude Code', color: '#ff8a4c' },
+  codex: { name: 'Codex', color: '#2ee6b6' },
+  gemini: { name: 'Gemini CLI', color: '#6f8bff' },
+  cursor: { name: 'Grok Build', color: '#f4ff61' },
+  mock: { name: 'Mock agent', color: '#9a9aa2' },
 });
 /** @param {string | null} tool */
-export const agent = (tool) => AGENTS[tool ?? ''] ?? { name: 'Kitchen', color: '#a8a8ab' };
+export const agent = (tool) => AGENTS[tool ?? ''] ?? { name: 'Kitchen', color: '#9a9aa2' };
 
-const WORDS = /** @type {Record<string, string>} */ ({ 'needs-you': 'Needs you', cooking: 'Cooking', 'back-burner': 'Back burner', done: 'Done' });
+const WORDS = /** @type {Record<string, string>} */ ({ 'needs-you': 'Needs you', cooking: 'Cooking', unfinished: 'Unfinished', done: 'Done' });
 /** @param {string} s */
 export const stateWord = (s) => WORDS[s] ?? s;
 
@@ -48,6 +49,6 @@ export function countWords(counts) {
   return {
     'needs-you': waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you` : '',
     cooking: counts.cooking ? `${counts.cooking} cooking` : 'Nothing cooking',
-    'back-burner': counts['back-burner'] ? `${counts['back-burner']} on the back burner` : '',
+    unfinished: counts.unfinished ? `${counts.unfinished} unfinished` : '',
   };
 }
