@@ -74,9 +74,13 @@ All of it is one Node process on your machine. It starts agents only through the
 
 ## Hard problems
 
-**A chat log never says "I'm waiting for you."** For Claude Code, Kitchen looks for a question or plan nobody answered, and checks that the process behind the chat is still alive. If an agent ends its turn by asking in plain words, a rule reads only the last two paragraphs and knows that "if anything looks off, tell me" is an offer, not a question. Codex is harder: its source lists permission requests as events it never saves, so no log can show them. Kitchen shows that chat as cooking and says so, rather than guess from silence. [`src/core/board.js`](src/core/board.js), [`src/node/sessions`](src/node/sessions)
+**A chat log never says "I'm waiting for you."** For Claude Code, Kitchen looks for a question or plan nobody answered, and checks that the process behind the chat is still alive. If an agent ends its turn by asking in plain words, a rule reads only the last two paragraphs and knows that "if anything looks off, tell me" is an offer, not a question.
 
-**One long turn could fill half a gigabyte of memory.** An agent can work for an hour on one prompt, so the start of its turn may sit megabytes before the end of the log. The first version parsed up to 24 MB per chat to find it, with every log open at once. Now it walks backwards from the end in small pieces, skips tool output, stops when nothing is missing and opens four logs at a time. The first look at 41 chats went from a peak of 579 MB to **209 MB**. Later looks only read logs that changed, about **17 ms** each. [`src/node/sessions/files.js`](src/node/sessions/files.js)
+Codex is harder: its source lists permission requests as events it never saves, so no log can show them. Kitchen shows that chat as cooking and says so, rather than guess from silence. [`src/core/board.js`](src/core/board.js), [`src/node/sessions`](src/node/sessions)
+
+**One long turn could fill half a gigabyte of memory.** An agent can work for an hour on one prompt, so the start of its turn may sit megabytes before the end of the log. The first version parsed up to 24 MB per chat to find it, with every log open at once. Now it walks backwards from the end in small pieces, skips tool output, stops when nothing is missing and opens four logs at a time.
+
+The first look at 41 chats went from a peak of 579 MB to **209 MB**. Later looks only read logs that changed, about **17 ms** each. [`src/node/sessions/files.js`](src/node/sessions/files.js)
 
 **The reviewer was told nothing had changed.** The relay passed every test with mock agents. In its first run with real ones the reviewer got an empty diff, because Codex had already committed its work. Kitchen now notes the commit before each editing step and hands over everything since, committed or not. The same run showed one agent doing all three steps, so agents on equal terms now share the work. [`src/node/git.js`](src/node/git.js), [`src/core/router.js`](src/core/router.js)
 
