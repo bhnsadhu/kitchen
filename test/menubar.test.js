@@ -110,6 +110,31 @@ test('a menu bar that fails never takes Kitchen with it', async () => {
   }
 });
 
+test('"Close Kitchen" ends the program, even with the page open', { skip: process.platform !== 'darwin' && 'needs a Mac', timeout: 10_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'kitchen-menubar-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  // Stands in for the Mac script: clicks "Close Kitchen" once the file is there.
+  const click = join(dir, 'click');
+  const icon = [process.execPath, ['-e', `const t = setInterval(() => require('fs').existsSync(process.argv[1]) && (clearInterval(t), console.log('quit')), 20); process.stdin.resume().on('end', () => process.exit());`, click]];
+  const from = (/** @type {string} */ path) => JSON.stringify(new URL(path, import.meta.url).href);
+  const program = `import { openApp } from ${from('../src/node/app.js')}; import { startServer } from ${from('../src/node/server.js')};
+    await startServer(openApp({ cwd: ${JSON.stringify(dir)} }), { port: 0, open: false, menuBar: true, icon: ${JSON.stringify(icon)} });`;
+  // Its own empty log folders, so nothing here reads your real chats.
+  const env = { ...process.env, SSH_CONNECTION: '', KITCHEN_HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'claude'), CODEX_HOME: join(dir, 'codex') };
+  const kitchen = spawn(process.execPath, ['--input-type=module', '-e', program], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => kitchen.kill('SIGKILL'));
+  const exit = once(kitchen, 'exit');
+  let said = '';
+  kitchen.stdout.on('data', (d) => (said += d));
+  while (!/\?t=\S+\s/.test(said)) await new Promise((r) => setTimeout(r, 10));
+  const link = new URL(/** @type {RegExpMatchArray} */ (said.match(/http:\S+/))[0]);
+  const page = await fetch(new URL('/api/events', link), { headers: { authorization: `Bearer ${link.searchParams.get('t')}` } });
+  assert.equal(page.status, 200);
+  await writeFile(click, '');
+  assert.deepEqual(await exit, [0, null]);
+  assert.match(await page.text(), /^event: hello$/m, 'the page heard the goodbye, not a dropped line');
+});
+
 test('the Mac script draws the same mark as the page', async () => {
   const [mark, mac] = await Promise.all([readFile(new URL('../ui/icon.svg', import.meta.url), 'utf8'), readFile(script, 'utf8')]);
   const paths = [...mark.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);

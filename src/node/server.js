@@ -674,7 +674,7 @@ function openBrowser(url) {
  * `kitchen ui`: serve the dashboard until Ctrl-C, or until it's closed from the
  * menu bar.
  * @param {App} app
- * @param {{ port?: number, open?: boolean, menuBar?: boolean }} [opts]
+ * @param {{ port?: number, open?: boolean, menuBar?: boolean, icon?: [string, string[]] }} [opts] Tests pass their own `icon` to run.
  */
 export async function startServer(app, opts = {}) {
   const ui = createUiServer(app, { log: (line) => process.stderr.write(`${line}\n`) });
@@ -710,6 +710,7 @@ export async function startServer(app, opts = {}) {
     /** @type {any[]} */
     let cards = [];
     bar = openMenuBar({
+      command: opts.icon,
       pick: async (id) => {
         if (id === 'quit') return stop();
         const card = cards.find((c) => c.id === id);
