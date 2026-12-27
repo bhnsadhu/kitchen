@@ -29,10 +29,14 @@ src/core/       browser-safe logic: no Node imports (a test enforces this)
   catalog.js    what's known about each provider, with sources and dates
   board.js      decides if a chat is cooking, needs you, is on the back burner or done
   heat.js       adds up when agents cooked, and names the kitchen that makes
+  menubar.js    decides what the menu bar icon and its menu say
+  words.js      the names, colours and phrases the page and the menu share
 src/adapters/   one file per agent CLI: how to call it and read its output
 src/node/       files, processes, git, the app's server, the MCP server
   board.js      puts chats, projects and orders together for the board
   sessions/     reads the chat logs: claude-code.js, codex.js, and work.js for the hours
+  menubar.js    starts the Mac icon, feeds it and hears what was clicked
+src/mac/        the Mac icon itself, a script macOS runs
 src/cli.js      the `kitchen` command
 ui/             the app, served as it is
   stove.js      the burners and the heat dial, drawn with WebGL 2
@@ -67,6 +71,14 @@ Every two seconds, while the page is open, Kitchen looks at the end of each log 
 | Done | The last turn finished. Shown for 14 days. |
 
 Chats from the last 30 days count. Chats in temporary folders, and the ones Kitchen starts itself, stay off the board. What each log can and can't tell is in [integrations.md](integrations.md#reading-chats).
+
+## The menu bar
+
+On a Mac, `kitchen` also puts its icon in the menu bar for as long as it runs. One flame lights for each agent cooking, up to three, and a number shows when that many need you. The menu lists them with what they ask or do. A click opens a VS Code chat right there. A chat from a terminal opens on Kitchen's page instead, because resuming it in a second window would leave two of it running.
+
+It's drawn by a script macOS runs with its own `osascript`, so there is nothing to build, sign or install. Kitchen sends it one line of JSON when something changes, and gets back the id of what was clicked. The script exits when that pipe closes, so it can't outlive Kitchen.
+
+With only the icon to keep up, Kitchen looks every 5 seconds instead of 2 and doesn't ask git anything. On an M3 MacBook Air with 40 chats that is about 0.35% of a CPU core and 235 MB for both. Long logs are read from the end, a few at a time, which is what keeps it there. The icon only shows when Kitchen was started in a terminal on that Mac, so not over SSH, and `--no-menu-bar` turns it off.
 
 ## The heat dial
 

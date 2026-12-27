@@ -120,6 +120,7 @@ function needYou() {
   chatText.textContent = 'Should refunds go back to the card, or to store credit?';
   chatDo.textContent = 'Open the chat';
   chatDo.disabled = false;
+  $('bar-icon').classList.remove('calm');
 }
 chatDo.addEventListener('click', () => {
   if (answered) return;
@@ -128,6 +129,7 @@ chatDo.addEventListener('click', () => {
   chatText.textContent = 'You answered, so it’s back to building the refund form.';
   chatDo.textContent = 'Cooking';
   chatDo.disabled = true;
+  $('bar-icon').classList.add('calm');
   askAgain = setTimeout(needYou, 7000);
   wake();
 });

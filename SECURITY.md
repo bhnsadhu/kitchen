@@ -10,7 +10,7 @@ Include what you found, how to reproduce it, and what an attacker could do with 
 
 - **Credentials.** Kitchen never signs in to agent services and never reads or stores their tokens. Shared memory refuses text that looks like a credential, and context sent to agents is redacted.
 - **Money.** Paid usage is blocked unless you allow it for a specific pay-as-you-go connection. Variables that would switch an agent CLI to paid billing are removed from its environment.
-- **The dashboard.** `kitchen ui` listens on 127.0.0.1 only, checks the `Host` header, needs the session token from the terminal link, refuses cross-site changes and sends no CORS headers.
+- **The dashboard.** `kitchen ui` listens on 127.0.0.1 only, checks the `Host` header, needs the session token from the terminal link, refuses cross-site changes and sends no CORS headers. The Mac menu bar icon only gets the text it shows, never the link or the token.
 - **Agent loops.** Agents kitchen starts can't use kitchen's MCP tools to start more agents.
 
 ## What it doesn't

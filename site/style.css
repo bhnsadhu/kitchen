@@ -438,6 +438,43 @@ main,
   min-height: 2.7em;
 }
 
+/* The menu bar icon, a bit bigger than life */
+.in-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 32em;
+  text-wrap: pretty;
+}
+.bar-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #fff;
+}
+.bar-icon svg {
+  fill: currentColor;
+}
+.bar-icon b {
+  min-width: 23px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: #fff;
+  color: #000;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 23px;
+  text-align: center;
+  transition:
+    opacity 0.25s,
+    transform 0.35s var(--ease);
+}
+.bar-icon.calm b {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
 /* Back burner */
 .back .pin {
   display: grid;
@@ -716,6 +753,9 @@ main,
   /* Taller than a short phone: the chapter holds, scrolls its last bit into view, then moves on. */
   .lit .all {
     --tall: max(100svh, 800px);
+  }
+  .lit .you {
+    --tall: max(100svh, 780px);
   }
   .lit .back {
     --tall: max(100svh, 730px);

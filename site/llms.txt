@@ -9,6 +9,8 @@ Requires: Node.js 22 or newer on macOS or Linux. No other dependencies. Windows 
 
 `npx github:bhnsadhu/kitchen` finds the chats Claude Code and Codex already keep on this computer and opens the board in the browser. Nothing to set up, no account. It only reads those chat logs and never changes them, and the page can only be reached from this computer.
 
+On a Mac it is also in the menu bar while it runs: a flame for each agent cooking, and a number when that many need the user. `--no-menu-bar` turns that off, and `--no-open` starts Kitchen without opening the page.
+
 `npx github:bhnsadhu/kitchen heat` prints which hours of the day the agents worked over the last 30 days (`--window 1d` or `7d` for less, `--json` for the numbers). The board draws the same thing as a ring of fire that can be saved as a picture or a clip, without project names.
 
 Always use the full `npx github:bhnsadhu/kitchen` form, or install it first as below. The npm package named "kitchen" is a different project.
