@@ -9,7 +9,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { canReadZstd, parseLines, readHead, readTail, stripContext, zstdFirstLine, zstdTail } from './files.js';
+import { canReadZstd, fewAtOnce, linesBack, parseLines, readHead, readTail, stripContext, zstdFirstLine, zstdTail } from './files.js';
 
 /** @typedef {import('../../core/board.js').Session} Session */
 /** @typedef {import('./claude-code.js').Cached} Cached */
@@ -108,12 +108,33 @@ export function readTurns(rows, before) {
 
 /** @param {string} path @param {number} size @param {{ size: number, value: any } | undefined} seen */
 async function turnsOf(path, size, seen) {
-  /** @param {number} max */
-  const rows = async (max) => parseLines(path.endsWith('.zst') ? await zstdTail(path, max) : await readTail(path, size, max));
+  const zst = path.endsWith('.zst');
+  const text = zst ? await zstdTail(path, TAIL) : await readTail(path, size, TAIL);
+  const rows = parseLines(text);
   const before = seen?.value.turns;
-  if (before && size >= seen.size && size - seen.size < TAIL) return readTurns(await rows(TAIL), before);
-  const near = readTurns(await rows(TAIL));
-  return near.sawEdge || size <= TAIL ? near : readTurns(await rows(FAR_TAIL));
+  if (before && size >= seen.size && size - seen.size < TAIL) return readTurns(rows, before);
+  const near = readTurns(rows);
+  if (near.sawEdge || size <= TAIL) return near;
+  // A compressed log can only be read from the start.
+  if (zst) return readTurns(parseLines(await zstdTail(path, FAR_TAIL)));
+  return readTurns(rows, await lookBack(path, size - Buffer.byteLength(text), near));
+}
+
+/**
+ * Walks back from the end of a log to where its turn started or ended.
+ * @param {string} path @param {number} end @param {Turns} near
+ */
+async function lookBack(path, end, near) {
+  let { lastText, lastPrompt, doing } = near;
+  for await (const line of linesBack(path, end, FAR_TAIL)) {
+    if (!line.includes('"event_msg"')) continue;
+    const one = readTurns(parseLines(line.toString()));
+    lastText ||= one.lastText;
+    lastPrompt ||= one.lastPrompt;
+    doing ||= one.doing;
+    if (one.sawEdge) return { ...one, lastText, lastPrompt, doing };
+  }
+  return { lastText, lastPrompt, doing };
 }
 
 /** Chat names Codex gave: id → name. @param {string} dir */
@@ -145,49 +166,47 @@ export async function codexSessions({ env, since, cache }) {
   if (!names) return { found: false, sessions: [] };
   const titles = await threadNames(dir);
   const files = names.filter((n) => n.endsWith('.jsonl') || (canReadZstd && n.endsWith('.jsonl.zst')));
-  const read = await Promise.all(
-    files.map(async (name) => {
-      const path = join(root, name);
-      const info = await stat(path).catch(() => null);
-      if (!info || info.mtimeMs < since || info.size === 0) return null;
-      let hit = cache.get(path);
-      if (!hit || hit.size !== info.size || hit.mtimeMs !== info.mtimeMs) {
-        try {
-          const meta = hit ? hit.value.meta : await metaOf(path, info.size);
-          const turns = meta ? await turnsOf(path, info.size, hit) : null;
-          hit = { size: info.size, mtimeMs: info.mtimeMs, value: { meta, turns } };
-        } catch {
-          // Compressed or moved while we read it; the next look will catch it.
-          return null;
-        }
-        cache.set(path, hit);
+  const read = await fewAtOnce(files, async (name) => {
+    const path = join(root, name);
+    const info = await stat(path).catch(() => null);
+    if (!info || info.mtimeMs < since || info.size === 0) return null;
+    let hit = cache.get(path);
+    if (!hit || hit.size !== info.size || hit.mtimeMs !== info.mtimeMs) {
+      try {
+        const meta = hit ? hit.value.meta : await metaOf(path, info.size);
+        const turns = meta ? await turnsOf(path, info.size, hit) : null;
+        hit = { size: info.size, mtimeMs: info.mtimeMs, value: { meta, turns } };
+      } catch {
+        // Compressed or moved while we read it; the next look will catch it.
+        return null;
       }
-      const { meta, turns } = hit.value;
-      if (!meta || !turns.updatedAt || turns.updatedAt < since) return null;
-      const running = turns.unfinished && Date.now() - info.mtimeMs < QUIET_MS;
-      return {
-        tool: 'codex',
-        sessionId: meta.id,
-        title: titles.get(meta.id) ?? '',
-        startDir: meta.dir,
-        dir: meta.dir,
-        app: meta.source === 'vscode' ? 'vscode' : meta.source === 'cli' ? 'terminal' : 'other',
-        startedAt: meta.startedAt || turns.updatedAt,
-        updatedAt: turns.updatedAt,
-        turnStartedAt: turns.turnStartedAt,
-        running,
-        waitingOn: null,
-        limit: turns.limit,
-        interrupted: turns.interrupted,
-        unfinished: turns.unfinished,
-        lastText: turns.lastText,
-        lastPrompt: turns.lastPrompt,
-        doing: turns.doing,
-        firstPrompt: turns.lastPrompt,
-        path,
-      };
-    }),
-  );
+      cache.set(path, hit);
+    }
+    const { meta, turns } = hit.value;
+    if (!meta || !turns.updatedAt || turns.updatedAt < since) return null;
+    const running = turns.unfinished && Date.now() - info.mtimeMs < QUIET_MS;
+    return {
+      tool: 'codex',
+      sessionId: meta.id,
+      title: titles.get(meta.id) ?? '',
+      startDir: meta.dir,
+      dir: meta.dir,
+      app: meta.source === 'vscode' ? 'vscode' : meta.source === 'cli' ? 'terminal' : 'other',
+      startedAt: meta.startedAt || turns.updatedAt,
+      updatedAt: turns.updatedAt,
+      turnStartedAt: turns.turnStartedAt,
+      running,
+      waitingOn: null,
+      limit: turns.limit,
+      interrupted: turns.interrupted,
+      unfinished: turns.unfinished,
+      lastText: turns.lastText,
+      lastPrompt: turns.lastPrompt,
+      doing: turns.doing,
+      firstPrompt: turns.lastPrompt,
+      path,
+    };
+  });
   /** @type {Map<string, any>} */
   const byId = new Map();
   for (const s of read) if (s && (byId.get(s.sessionId)?.updatedAt ?? 0) <= s.updatedAt) byId.set(s.sessionId, s);

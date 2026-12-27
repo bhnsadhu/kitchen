@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import * as zlib from 'node:zlib';
 import { claudeMessages, claudeSessions, describeTool, promptOf } from '../src/node/sessions/claude-code.js';
 import { codexMessages, codexSessions } from '../src/node/sessions/codex.js';
-import { canReadZstd } from '../src/node/sessions/files.js';
+import { canReadZstd, fewAtOnce, linesBack } from '../src/node/sessions/files.js';
 
 const ID = '11111111-2222-4333-8444-555555555555';
 const at = (/** @type {number} */ agoMs) => new Date(Date.now() - agoMs).toISOString();
@@ -92,6 +92,46 @@ test('claude code: a copy it set aside is not another chat', async (t) => {
   await writeFile(join(dir, 'projects', '-work-app', `${ID}.orphaned-1766700000-ab12.jsonl`), lines(rows));
   const { sessions } = await claudeSessions({ env: { CLAUDE_CONFIG_DIR: dir }, since: 0, cache: new Map() });
   assert.deepEqual(sessions.map((s) => s.sessionId), [ID]);
+});
+
+test('claude code: a turn longer than the end of its log still shows when it began', async (t) => {
+  const dir = await tempDir(t);
+  const noise = [reply([{ type: 'tool_use', id: 'n', name: 'Read', input: { file_path: '/work/app/big.js' } }], 'tool_use'), user([{ type: 'tool_result', tool_use_id: 'n', content: 'x'.repeat(60_000) }])];
+  const began = user('Now the long one', { timestamp: at(45 * 60_000) });
+  const s = await claudeOne(dir, [user('First'), { type: 'ai-title', aiTitle: 'Long haul' }, reply([text('Done.')], 'end_turn'), began, reply([text('Starting with the big file.')], null), ...Array(30).fill(noise).flat()], { status: 'busy' });
+  assert.deepEqual([s.title, s.lastPrompt, s.lastText, s.doing], ['Long haul', 'Now the long one', 'Starting with the big file.', 'Reading big.js']);
+  assert.equal(s.turnStartedAt, Date.parse(began.timestamp));
+});
+
+test('a log reads backwards line by line, however its lines fall', async (t) => {
+  const path = join(await tempDir(t), 'log');
+  // Longer than one piece, and with letters that take more than one byte.
+  const rows = ['first', 'é'.repeat(200_000), '', 'short', '🔥'.repeat(90_000), 'last'];
+  const body = `${rows.join('\n')}\n`;
+  await writeFile(path, body);
+  const read = async (/** @type {number} */ end, max = 1e9) => {
+    const out = [];
+    for await (const line of linesBack(path, end, max)) out.push(line.toString());
+    return out;
+  };
+  const size = Buffer.byteLength(body);
+  assert.deepEqual(await read(size), ['', ...rows.toReversed()]);
+  assert.deepEqual(await read(Buffer.byteLength('first\n')), ['', 'first']);
+  assert.deepEqual(await read(size, 12), ['', 'last'], 'a line it only sees the end of is left out');
+});
+
+test('a few at a time means a few, in order', async () => {
+  let now = 0;
+  let most = 0;
+  const out = await fewAtOnce([...Array(20).keys()], async (i) => {
+    most = Math.max(most, ++now);
+    await new Promise((r) => setTimeout(r, i % 3));
+    now--;
+    return i * 2;
+  });
+  assert.deepEqual(out, [...Array(20).keys()].map((i) => i * 2));
+  assert.equal(most, 4);
+  assert.deepEqual(await fewAtOnce([], async () => 1), []);
 });
 
 test('claude code: no install means not found, not an error', async (t) => {

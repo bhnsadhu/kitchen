@@ -9,7 +9,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { parseLines, readHead, readTail, stripContext } from './files.js';
+import { fewAtOnce, linesBack, parseLines, readHead, readTail, stripContext } from './files.js';
 
 /** @typedef {import('../../core/board.js').Session} Session */
 /** @typedef {{ size: number, mtimeMs: number, value: any }} Cached */
@@ -149,11 +149,33 @@ export function readTurns(rows, before) {
 
 /** @param {string} path @param {number} size @param {{ size: number, value: any } | undefined} seen */
 async function turnsOf(path, size, seen) {
-  /** @param {number} max */
-  const rows = async (max) => parseLines(await readTail(path, size, max));
-  if (seen && size >= seen.size && size - seen.size < TAIL) return readTurns(await rows(TAIL), seen.value.turns);
-  const near = readTurns(await rows(TAIL));
-  return (near.turnStartedAt && near.title) || size <= TAIL ? near : readTurns(await rows(FAR_TAIL));
+  const text = await readTail(path, size, TAIL);
+  const rows = parseLines(text);
+  if (seen && size >= seen.size && size - seen.size < TAIL) return readTurns(rows, seen.value.turns);
+  const near = readTurns(rows);
+  if ((near.turnStartedAt && near.title) || size <= TAIL) return near;
+  return readTurns(rows, await lookBack(path, size - Buffer.byteLength(text), near));
+}
+
+/**
+ * What the end of a log didn't show, like when a long turn began: walks back
+ * from there and stops once nothing is missing.
+ * @param {string} path @param {number} end @param {ReturnType<typeof readTurns>} near
+ */
+async function lookBack(path, end, near) {
+  const { title, lastText, lastPrompt, turnStartedAt } = near;
+  const found = { title, lastText, lastPrompt, turnStartedAt };
+  for await (const line of linesBack(path, end, FAR_TAIL)) {
+    if (found.title && found.lastText && found.turnStartedAt) break;
+    // Tool output is most of a long turn, and never what's missing.
+    if (line.includes('"tool_result"')) continue;
+    const one = readTurns(parseLines(line.toString()));
+    found.title ||= one.title;
+    if (!one.waitingOn) found.lastText ||= one.lastText;
+    found.lastPrompt ||= one.lastPrompt;
+    found.turnStartedAt ??= one.turnStartedAt;
+  }
+  return found;
 }
 
 /** @param {any} pid */
@@ -206,46 +228,44 @@ export async function claudeSessions({ env, since, cache }) {
       folders.filter((f) => f.isDirectory()).map(async (f) => (await readdir(join(root, f.name)).catch(() => [])).filter((n) => CHAT.test(n)).map((n) => join(root, f.name, n))),
     )
   ).flat();
-  const sessions = await Promise.all(
-    paths.map(async (path) => {
-      const info = await stat(path).catch(() => null);
-      if (!info || info.mtimeMs < since || info.size === 0) return null;
-      let hit = cache.get(path);
-      if (!hit || hit.size !== info.size || hit.mtimeMs !== info.mtimeMs) {
-        // The start of a chat never changes, so it's read once.
-        const head = hit?.value.head ?? headOf(parseLines(await readHead(path, HEAD)));
-        hit = { size: info.size, mtimeMs: info.mtimeMs, value: { head, turns: await turnsOf(path, info.size, hit) } };
-        cache.set(path, hit);
-      }
-      const { head, turns } = hit.value;
-      if (!turns.updatedAt || turns.updatedAt < since) return null;
-      const sessionId = basename(path, '.jsonl');
-      const status = live.get(sessionId);
-      // Without a live entry, a turn that moved in the last two minutes is still going.
-      const running = status !== undefined ? status === 'busy' || /wait/.test(status) : turns.unfinished && Date.now() - info.mtimeMs < 120_000;
-      return {
-        tool: 'claude-code',
-        sessionId,
-        title: turns.title,
-        startDir: head.dir || turns.dir,
-        dir: turns.dir || head.dir,
-        app: appName(turns.app || head.app),
-        startedAt: head.startedAt || turns.updatedAt,
-        updatedAt: running ? Math.max(turns.updatedAt, info.mtimeMs) : turns.updatedAt,
-        turnStartedAt: turns.turnStartedAt,
-        running,
-        waitingOn: turns.waitingOn ?? (status && /wait/.test(status) ? /** @type {const} */ ('approval') : null),
-        limit: turns.limit,
-        interrupted: turns.interrupted,
-        unfinished: turns.unfinished,
-        lastText: turns.lastText,
-        lastPrompt: turns.lastPrompt || head.firstPrompt,
-        doing: turns.doing,
-        firstPrompt: head.firstPrompt,
-        path,
-      };
-    }),
-  );
+  const sessions = await fewAtOnce(paths, async (path) => {
+    const info = await stat(path).catch(() => null);
+    if (!info || info.mtimeMs < since || info.size === 0) return null;
+    let hit = cache.get(path);
+    if (!hit || hit.size !== info.size || hit.mtimeMs !== info.mtimeMs) {
+      // The start of a chat never changes, so it's read once.
+      const head = hit?.value.head ?? headOf(parseLines(await readHead(path, HEAD)));
+      hit = { size: info.size, mtimeMs: info.mtimeMs, value: { head, turns: await turnsOf(path, info.size, hit) } };
+      cache.set(path, hit);
+    }
+    const { head, turns } = hit.value;
+    if (!turns.updatedAt || turns.updatedAt < since) return null;
+    const sessionId = basename(path, '.jsonl');
+    const status = live.get(sessionId);
+    // Without a live entry, a turn that moved in the last two minutes is still going.
+    const running = status !== undefined ? status === 'busy' || /wait/.test(status) : turns.unfinished && Date.now() - info.mtimeMs < 120_000;
+    return {
+      tool: 'claude-code',
+      sessionId,
+      title: turns.title,
+      startDir: head.dir || turns.dir,
+      dir: turns.dir || head.dir,
+      app: appName(turns.app || head.app),
+      startedAt: head.startedAt || turns.updatedAt,
+      updatedAt: running ? Math.max(turns.updatedAt, info.mtimeMs) : turns.updatedAt,
+      turnStartedAt: turns.turnStartedAt,
+      running,
+      waitingOn: turns.waitingOn ?? (status && /wait/.test(status) ? /** @type {const} */ ('approval') : null),
+      limit: turns.limit,
+      interrupted: turns.interrupted,
+      unfinished: turns.unfinished,
+      lastText: turns.lastText,
+      lastPrompt: turns.lastPrompt || head.firstPrompt,
+      doing: turns.doing,
+      firstPrompt: head.firstPrompt,
+      path,
+    };
+  });
   return { found: true, sessions: sessions.filter((s) => s !== null) };
 }
 

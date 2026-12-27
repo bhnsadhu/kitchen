@@ -33,6 +33,64 @@ export async function readHead(path, max) {
   }
 }
 
+const PIECE = 256 * 1024;
+
+/**
+ * The lines before `end`, nearest first, read a piece at a time so a huge log
+ * stays cheap.
+ * @param {string} path
+ * @param {number} end   where a line starts
+ * @param {number} max   how far back to go, in bytes
+ * @returns {AsyncGenerator<Buffer>}
+ */
+export async function* linesBack(path, end, max) {
+  const stop = Math.max(0, end - max);
+  const file = await open(path, 'r');
+  /** The end of a line that starts further back. @type {Buffer[]} */
+  let rest = [];
+  try {
+    for (let at = end; at > stop; ) {
+      const size = Math.min(PIECE, at - stop);
+      at -= size;
+      const buf = Buffer.alloc(size);
+      await file.read(buf, 0, size, at);
+      let to = size;
+      for (let nl = buf.lastIndexOf(10); nl >= 0; nl = to > 0 ? buf.lastIndexOf(10, to - 1) : -1) {
+        yield Buffer.concat([buf.subarray(nl + 1, to), ...rest]);
+        rest = [];
+        to = nl;
+      }
+      rest.unshift(buf.subarray(0, to));
+    }
+    // Nothing comes before the first line of the file.
+    if (stop === 0) yield Buffer.concat(rest);
+  } finally {
+    await file.close();
+  }
+}
+
+/**
+ * Do something with each item, a few at a time. Opening every log at once
+ * would hold them all in memory.
+ * @template T, R
+ * @param {T[]} items
+ * @param {(item: T) => Promise<R>} work
+ * @returns {Promise<R[]>}
+ */
+export async function fewAtOnce(items, work) {
+  /** @type {R[]} */
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await work(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return out;
+}
+
 /** @param {string} path */
 function decompressed(path) {
   const source = createReadStream(path);
